@@ -45,6 +45,8 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import org.omegat.core.matching.MatchEquivalence;
+import org.jspecify.annotations.Nullable;
+
 import org.omegat.core.segmentation.SRX;
 import org.omegat.core.segmentation.SRXManager;
 import org.omegat.filters2.master.FilterMaster;
@@ -506,6 +508,20 @@ public class ProjectProperties {
     }
 
     /**
+     * The editor layout stored in the project, as the content of its layout
+     * file, or null when the project carries none and every user keeps
+     * their own layout.
+     */
+    public @Nullable String getEditorLayout() {
+        return editorLayout;
+    }
+
+    /** Sets the editor layout stored in the project; null removes it. */
+    public void setEditorLayout(@Nullable String editorLayout) {
+        this.editorLayout = editorLayout;
+    }
+
+    /**
      * Sets level(s) of TMs to be exported by project. Accepts three booleans as
      * arguments, corresponding to OmegaT, Level 1 and Level 2
      */
@@ -829,6 +845,7 @@ public class ProjectProperties {
     private final Set<MatchEquivalence> disabledMatchEquivalences = EnumSet
             .noneOf(MatchEquivalence.class);
     private Set<String> userLevelTeamSettings = Collections.emptySet();
+    private volatile @Nullable String editorLayout;
     private boolean supportDefaultTranslations;
     private boolean removeTags;
     private List<String> exportTmLevels;
