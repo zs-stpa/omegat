@@ -139,6 +139,7 @@ public final class TeamSetting {
     private final UnaryOperator<@Nullable String> normalizer;
     private final Storage storage;
     private final @Nullable Function<ProjectProperties, @Nullable String> userFallback;
+    private final boolean quietTeamValue;
 
     private TeamSetting(String key, String nameKey, Function<ProjectProperties, @Nullable String> reader,
             BiConsumer<ProjectProperties, @Nullable String> applier,
@@ -152,9 +153,11 @@ public final class TeamSetting {
         this.normalizer = normalizer;
         this.storage = storage;
         this.userFallback = null;
+        this.quietTeamValue = false;
     }
 
-    private TeamSetting(TeamSetting base, Function<ProjectProperties, @Nullable String> userFallback) {
+    private TeamSetting(TeamSetting base, @Nullable Function<ProjectProperties, @Nullable String> userFallback,
+            boolean quietTeamValue) {
         this.key = base.key;
         this.nameKey = base.nameKey;
         this.reader = base.reader;
@@ -163,6 +166,7 @@ public final class TeamSetting {
         this.normalizer = base.normalizer;
         this.storage = base.storage;
         this.userFallback = userFallback;
+        this.quietTeamValue = quietTeamValue;
     }
 
     /**
@@ -233,7 +237,24 @@ public final class TeamSetting {
      *            configuration has nothing to contribute
      */
     public TeamSetting withUserFallback(Function<ProjectProperties, @Nullable String> reader) {
-        return new TeamSetting(this, reader);
+        return new TeamSetting(this, reader, quietTeamValue);
+    }
+
+    /**
+     * Copy of this descriptor whose team value replaces a differing local
+     * one on open without asking: for settings that change often and carry
+     * no translation-relevant meaning, like a shared editor layout, where a
+     * question on every open would be noise. A local change still waiting
+     * for its distribution is kept, see
+     * {@link IProject#shareProjectSettingOnNextSync}.
+     */
+    public TeamSetting withQuietTeamValue() {
+        return new TeamSetting(this, userFallback, true);
+    }
+
+    /** Whether the team value replaces a differing local one without asking. */
+    public boolean isQuietTeamValue() {
+        return quietTeamValue;
     }
 
     /**

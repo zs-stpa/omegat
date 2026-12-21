@@ -169,6 +169,18 @@ public interface IProject {
     }
 
     /**
+     * Distributes the current session value of a registered team setting
+     * with the next team synchronisation of the project save, e.g. for a
+     * setting that changes often while being edited. No operation for
+     * non-team projects.
+     *
+     * @param key
+     *            key of a setting registered in {@link TeamSettingsRegistry}
+     */
+    default void shareProjectSettingOnNextSync(String key) {
+    }
+
+    /**
      * The local raw values that the team values superseded during the last
      * load of a team project, keyed by setting key; an entry with null value
      * means the local side had the default. Empty when everything agreed,
