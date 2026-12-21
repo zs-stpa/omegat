@@ -215,6 +215,8 @@ public class EditorTextArea3 extends JEditorPane {
             repaint();
         }
         SegmentMetadataConfigDialog.refreshOpenDialog();
+        // a drag counts like a dialog change for a project's layout
+        SegmentMetadataConfigDialog.storeChangeInProject();
     }
 
     @Override
