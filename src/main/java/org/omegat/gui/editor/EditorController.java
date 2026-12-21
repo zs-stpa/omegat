@@ -423,6 +423,7 @@ public class EditorController implements IEditor {
         scrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS);
         scrollPane.getVerticalScrollBar().addAdjustmentListener(scrollListener);
         scrollPane.setName("EditorScrollPane");
+        ProjectEditorLayout.install();
         metadataGutter = new SegmentMetadataGutter(this, editor);
         updateMetadataGutter();
         pane.setMenuProvider(new EditorPaneMenu(this::updateMetadataGutter,

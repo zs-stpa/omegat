@@ -123,6 +123,7 @@ final class SegmentMetadataConfigDialog extends JDialog {
     private final Runnable onChange;
     private JTable table;
     private JCheckBox showToggle;
+    private JCheckBox projectToggle;
     private JCheckBox gridToggle;
     private JCheckBox zebraToggle;
 
@@ -138,6 +139,7 @@ final class SegmentMetadataConfigDialog extends JDialog {
         onChange = () -> {
             externalOnChange.run();
             updateTotalWidthLabel(totalWidthProvider);
+            storeChangeInProject();
         };
 
         showToggle = new JCheckBox(OStrings.getString("GUI_EDITORWINDOW_GUTTER_SHOW"),
@@ -150,9 +152,16 @@ final class SegmentMetadataConfigDialog extends JDialog {
             realignEditorText();
             relayoutEditorText();
         });
+        projectToggle = new JCheckBox();
+        Mnemonics.setLocalizedText(projectToggle,
+                OStrings.getString("GUI_EDITORWINDOW_LAYOUT_SAVE_TO_PROJECT"));
+        projectToggle.setToolTipText(OStrings.getString("GUI_EDITORWINDOW_LAYOUT_SAVE_TO_PROJECT_TIP"));
+        updateProjectToggle();
+        projectToggle.addActionListener(e -> toggleProjectLayout());
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEADING));
         top.setBorder(new EmptyBorder(6, 4, 0, 4));
         top.add(showToggle);
+        top.add(projectToggle);
         add(top, BorderLayout.NORTH);
 
         ColumnTableModel model = new ColumnTableModel(onChange);
@@ -321,7 +330,7 @@ final class SegmentMetadataConfigDialog extends JDialog {
      * the previous versions, i.e. no metadata column, source above target,
      * leading alignments and filling widths.
      */
-    private static java.util.Map<String, String> defaultPreferences() {
+    static java.util.Map<String, String> defaultPreferences() {
         java.util.Map<String, String> defaults = new java.util.LinkedHashMap<>();
         defaults.put(Preferences.EDITOR_METADATA_GUTTER, "false");
         defaults.put(Preferences.EDITOR_LAYOUT_STACKED, "true");
@@ -373,6 +382,76 @@ final class SegmentMetadataConfigDialog extends JDialog {
         }
         defaults.forEach(Preferences::setPreference);
         applyLoadedLayout();
+    }
+
+    /** The project toggle shows whether the project's layout is followed. */
+    private void updateProjectToggle() {
+        projectToggle.setEnabled(Core.getProject().isProjectLoaded());
+        projectToggle.setSelected(ProjectEditorLayout.isActiveForProject());
+    }
+
+    /**
+     * Storing the layout in the project starts right away; leaving it asks
+     * whether the file should go from the project (and the team) or stay
+     * for the others while this user ignores it.
+     */
+    private void toggleProjectLayout() {
+        if (!Core.getProject().isProjectLoaded()) {
+            updateProjectToggle();
+            return;
+        }
+        try {
+            if (projectToggle.isSelected()) {
+                ProjectEditorLayout.storeInProject();
+            } else {
+                String[] options = { OStrings.getString("GUI_EDITORWINDOW_LAYOUT_REMOVE_FILE"),
+                    OStrings.getString("GUI_EDITORWINDOW_LAYOUT_KEEP_FILE"),
+                    Mnemonics.removeMnemonics(OStrings.getString("BUTTON_CANCEL")) };
+                int answer = javax.swing.JOptionPane.showOptionDialog(this,
+                        OStrings.getString("GUI_EDITORWINDOW_LAYOUT_REMOVE_QUESTION"),
+                        Mnemonics.removeMnemonics(
+                                OStrings.getString("GUI_EDITORWINDOW_LAYOUT_SAVE_TO_PROJECT")),
+                        javax.swing.JOptionPane.DEFAULT_OPTION,
+                        javax.swing.JOptionPane.QUESTION_MESSAGE, null, options, options[1]);
+                if (answer == 0 || answer == 1) {
+                    ProjectEditorLayout.leaveProject(answer == 0);
+                }
+            }
+        } catch (java.io.IOException ex) {
+            org.omegat.util.Log.logErrorRB(ex, "TEAM_SETTING_APPLY_ERROR");
+            javax.swing.JOptionPane.showMessageDialog(this, ex.getLocalizedMessage(),
+                    Mnemonics.removeMnemonics(
+                            OStrings.getString("GUI_EDITORWINDOW_LAYOUT_SAVE_TO_PROJECT")),
+                    javax.swing.JOptionPane.ERROR_MESSAGE);
+        }
+        updateProjectToggle();
+    }
+
+    /** Changes made while following the project's layout go to it. */
+    static void storeChangeInProject() {
+        ProjectEditorLayout.updateProject();
+    }
+
+    /** Updates the project toggle of an open dialog, e.g. on project open. */
+    static void refreshProjectToggle() {
+        SegmentMetadataConfigDialog dialog = openDialog;
+        if (dialog != null && dialog.isDisplayable()) {
+            dialog.updateProjectToggle();
+        }
+    }
+
+    /**
+     * Shows the current layout preferences in the editor and an open dialog,
+     * e.g. after a project's layout replaced the user's one.
+     */
+    static void applyPreferencesToEditor() {
+        if (Core.getEditor() instanceof EditorController) {
+            ((EditorController) Core.getEditor()).updateMetadataGutter();
+        }
+        refreshProjectToggle();
+        refreshOpenDialog();
+        realignEditorText();
+        relayoutEditorText();
     }
 
     /** Refreshes the dialog and the editor after a bulk settings change. */
@@ -507,7 +586,7 @@ final class SegmentMetadataConfigDialog extends JDialog {
      * of some thousand pixels would grow the gutter beyond the window.
      * Non-numeric keys pass through, their readers fall back to defaults.
      */
-    private static String sanitizeImportedValue(String key, String value) {
+    static String sanitizeImportedValue(String key, String value) {
         for (Column column : Column.values()) {
             if (key.equals(column.getWidthKey())) {
                 return String.valueOf(

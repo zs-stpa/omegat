@@ -58,6 +58,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -333,7 +334,152 @@ public class RealProject implements IProject {
         glossaryPrepared = null;
         remoteRepositoryProvider.cleanPrepared();
         commitProjectSettings(remoteRepositoryProvider, config, setting);
+        teamValueFingerprints.put(key, valueFingerprint(value));
         clearSupersededLocalSetting(key);
+    }
+
+    /**
+     * Settings to distribute with the next team sync, each with the
+     * fingerprint of the team value it was changed against. Kept in the
+     * user preferences per project, so a change made offline or lost by a
+     * crash still goes out later - unless the team changed the setting in
+     * the meantime, then the load asks instead.
+     */
+    private final Map<String, String> settingsToShareOnSync = new ConcurrentHashMap<>();
+
+    /** Fingerprints of the team values as last loaded or shared. */
+    private final Map<String, String> teamValueFingerprints = new ConcurrentHashMap<>();
+
+    /** Guards the stored marks; not the project monitor, which a sync holds. */
+    private final Object shareMarksLock = new Object();
+
+    /** At most this many marks of all projects are kept. */
+    private static final int MAX_SHARE_MARKS = 200;
+
+    @Override
+    public void shareProjectSettingOnNextSync(String key) {
+        if (remoteRepositoryProvider.isManaged()) {
+            requireRegistered(key);
+            String base = teamValueFingerprints.getOrDefault(key, valueFingerprint(null));
+            if (settingsToShareOnSync.putIfAbsent(key, base) == null) {
+                storeShareMarks();
+            }
+        }
+    }
+
+    static String valueFingerprint(@Nullable String value) {
+        return value == null ? "-" : TeamSettingFiles.fingerprint(value);
+    }
+
+    /** Reads this project's marks kept by an earlier session. */
+    private void loadShareMarks() {
+        settingsToShareOnSync.clear();
+        settingsToShareOnSync.putAll(readShareMarks(
+                Preferences.getPreferenceDefault(Preferences.TEAM_SETTINGS_TO_SHARE, ""), shareMarkPrefix()));
+    }
+
+    private void storeShareMarks() {
+        synchronized (shareMarksLock) {
+            Preferences.setPreference(Preferences.TEAM_SETTINGS_TO_SHARE,
+                    writeShareMarks(Preferences.getPreferenceDefault(Preferences.TEAM_SETTINGS_TO_SHARE, ""),
+                            shareMarkPrefix(), settingsToShareOnSync));
+        }
+    }
+
+    /**
+     * The marks of one project in the stored marks, key to team value
+     * fingerprint. Pure function.
+     */
+    static Map<String, String> readShareMarks(String stored, String projectPrefix) {
+        Map<String, String> marks = new TreeMap<>();
+        for (String line : stored.split("\n")) {
+            if (line.startsWith(projectPrefix) && line.length() > projectPrefix.length()) {
+                String[] parts = line.substring(projectPrefix.length()).split("\t", 2);
+                marks.put(parts[0], parts.length > 1 ? parts[1] : "");
+            }
+        }
+        return marks;
+    }
+
+    /**
+     * The stored marks with those of one project replaced and the other
+     * projects' marks kept, the oldest dropped beyond a limit. Pure function.
+     */
+    static String writeShareMarks(String stored, String projectPrefix, Map<String, String> marks) {
+        List<String> lines = new ArrayList<>();
+        for (String line : stored.split("\n")) {
+            if (!line.isEmpty() && !line.startsWith(projectPrefix)) {
+                lines.add(line);
+            }
+        }
+        for (Map.Entry<String, String> mark : new TreeMap<>(marks).entrySet()) {
+            lines.add(projectPrefix + mark.getKey() + '\t' + mark.getValue());
+        }
+        while (lines.size() > MAX_SHARE_MARKS) {
+            lines.remove(0);
+        }
+        return String.join("\n", lines);
+    }
+
+    private String shareMarkPrefix() {
+        File root = config.getProjectRootDir();
+        String path;
+        try {
+            path = root.getCanonicalPath();
+        } catch (IOException ex) {
+            path = root.getAbsolutePath();
+        }
+        return path + '\t';
+    }
+
+    /**
+     * Commits the settings marked for the next sync. Each mark is taken
+     * before the setting's file is written from the session and committed,
+     * so a change arriving meanwhile marks it again instead of being lost;
+     * a failed commit puts the mark back. Marks of settings this session
+     * does not know (e.g. a console run) stay for a later session.
+     */
+    private void shareMarkedSettings() throws IRemoteRepository2.NetworkException {
+        if (settingsToShareOnSync.isEmpty()) {
+            return;
+        }
+        for (String key : List.copyOf(settingsToShareOnSync.keySet())) {
+            TeamSetting setting = TeamSettingsRegistry.byKey(key);
+            if (setting == null) {
+                continue;
+            }
+            if (supersededLocalSettings.containsKey(key)) {
+                // a divergence question is pending; its answer decides
+                continue;
+            }
+            String base = settingsToShareOnSync.remove(key);
+            if (base == null) {
+                continue;
+            }
+            try {
+                String value = setting.read(config);
+                remoteRepositoryProvider.switchAllToLatest();
+                if (!base.equals(valueFingerprint(repositoryStoredValue(setting)))) {
+                    // A teammate changed the setting since: no silent
+                    // overwrite, the next open asks.
+                    settingsToShareOnSync.putIfAbsent(key, base);
+                    continue;
+                }
+                setting.saveStored(config, value);
+                commitProjectSettings(remoteRepositoryProvider, config, setting);
+                teamValueFingerprints.put(key, valueFingerprint(value));
+                clearSupersededLocalSetting(key);
+            } catch (IRemoteRepository2.NetworkException ex) {
+                // offline: the mark stays, the caller switches to offline mode
+                settingsToShareOnSync.putIfAbsent(key, base);
+                storeShareMarks();
+                throw ex;
+            } catch (Exception ex) {
+                settingsToShareOnSync.putIfAbsent(key, base);
+                Log.logErrorRB(ex, "TEAM_SETTING_SHARE_ERROR");
+            }
+        }
+        storeShareMarks();
     }
 
     @Override
@@ -435,9 +581,31 @@ public class RealProject implements IProject {
             String teamValue = teamOnline ? repositoryStoredValue(setting) : null;
             String preSync = preSyncValues.get(setting.getKey());
             String postSync = setting.loadStored(config);
-            SettingResolution state = resolveSetting(preSync,
+            String mark = settingsToShareOnSync.get(setting.getKey());
+            ShareMark markState = mark == null ? ShareMark.NONE
+                    : mark.equals(valueFingerprint(teamValue)) ? ShareMark.CURRENT : ShareMark.STALE;
+            SettingResolution state = resolveSettingForLoad(markState, setting.isQuietTeamValue(), preSync,
                     teamValue != null ? teamValue : postSync, teamValue != null, teamOnline);
             setting.apply(config, state.effective);
+            if (!teamOnline && mark == null) {
+                // offline the local file is the last synced team value
+                teamValueFingerprints.put(setting.getKey(), valueFingerprint(postSync));
+            }
+            if (teamOnline) {
+                teamValueFingerprints.put(setting.getKey(), valueFingerprint(teamValue));
+                if (markState == ShareMark.CURRENT) {
+                    // The sync put the team's file in place; the kept local
+                    // value goes back to disk, so a crash cannot lose it.
+                    try {
+                        setting.saveStored(config, state.effective);
+                    } catch (IOException ex) {
+                        Log.logErrorRB(ex, "TEAM_SETTING_APPLY_ERROR");
+                    }
+                } else if (markState == ShareMark.STALE) {
+                    // the question on the divergence decides instead
+                    settingsToShareOnSync.remove(setting.getKey());
+                }
+            }
             if (state.asks) {
                 superseded.put(setting.getKey(), state.supersededLocal);
             } else if (unmanagedByTeam(teamOnline, teamValue != null,
@@ -450,6 +618,7 @@ public class RealProject implements IProject {
         unmanaged.removeAll(config.getUserLevelTeamSettings());
         supersededLocalSettings = Collections.unmodifiableMap(superseded);
         teamUnmanagedSettings = Collections.unmodifiableSet(unmanaged);
+        storeShareMarks();
     }
 
     /**
@@ -516,6 +685,42 @@ public class RealProject implements IProject {
             this.asks = asks;
             this.supersededLocal = supersededLocal;
         }
+    }
+
+    /** State of a mark for sharing a setting with the next sync. */
+    enum ShareMark {
+        /** No local change waits for its distribution. */
+        NONE,
+        /** A local change waits and the team value is still its base. */
+        CURRENT,
+        /** A local change waits but the team changed the setting since. */
+        STALE
+    }
+
+    /**
+     * {@link #resolveSetting} extended for local changes waiting for their
+     * distribution and for quiet team values. A waiting change (e.g. made
+     * offline) wins while the team value is still the one it was made
+     * against, and goes out with the next sync; if the team changed the
+     * setting since, the usual question decides - also for quiet settings,
+     * both sides changed. A quiet setting takes a differing team value
+     * without asking; when the team carries none, the local value after the
+     * sync stays, so a team without the file never deletes a local one.
+     * Pure function for testability.
+     */
+    static SettingResolution resolveSettingForLoad(ShareMark mark, boolean quietTeamValue,
+            @Nullable String preSyncStored, @Nullable String postSyncStored, boolean identicalInRepositories,
+            boolean teamOnline) {
+        if (teamOnline && mark == ShareMark.CURRENT) {
+            return new SettingResolution(preSyncStored, false, null);
+        }
+        SettingResolution state = resolveSetting(preSyncStored, postSyncStored, identicalInRepositories,
+                teamOnline);
+        if (state.asks && quietTeamValue && mark == ShareMark.NONE) {
+            return new SettingResolution(identicalInRepositories ? state.effective : postSyncStored, false,
+                    null);
+        }
+        return state;
     }
 
     /**
@@ -661,6 +866,7 @@ public class RealProject implements IProject {
                 config.loadProjectSRX();
                 config.loadProjectTagPatterns();
             }
+            loadShareMarks();
             loadProjectSettings(preSyncSettings);
 
             // Project-specific custom tag / removed-text expressions take
@@ -1165,6 +1371,7 @@ public class RealProject implements IProject {
                         remoteRepositoryProvider.cleanPrepared();
                         Objects.requireNonNull(Core.getMainWindow()).showStatusMessageRB("TEAM_SYNCHRONIZE");
                         rebaseAndCommitProject(true);
+                        shareMarkedSettings();
                         setOnlineMode();
                     }
 
@@ -1288,6 +1495,16 @@ public class RealProject implements IProject {
                             remoteRepositoryProvider.cleanPrepared();
                         } catch (Exception ex) {
                             Log.logErrorRB(ex, "CT_ERROR_SAVING_PROJ");
+                            preparedStatus = PreparedStatus.NONE;
+                            return;
+                        }
+                        try {
+                            shareMarkedSettings();
+                        } catch (IRemoteRepository2.NetworkException ex) {
+                            if (isOnlineMode) {
+                                Log.logErrorRB("TEAM_NETWORK_ERROR", ex.getLocalizedMessage());
+                                setOfflineMode();
+                            }
                         }
                         preparedStatus = PreparedStatus.NONE;
                     });

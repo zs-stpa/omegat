@@ -322,6 +322,12 @@ public final class Preferences {
     public static final String EDITOR_LAYOUT_STACKED = "editor_layout_stacked";
     /** Editor Option: last folder of the layout export and import */
     public static final String EDITOR_LAYOUT_DIRECTORY = "editor_layout_directory";
+    /** The user's own editor layout while a project's layout is shown */
+    public static final String EDITOR_LAYOUT_USER_SNAPSHOT = "editor_layout_user_snapshot";
+    /** Project folders whose stored editor layout the user ignores */
+    public static final String EDITOR_LAYOUT_IGNORED_PROJECTS = "editor_layout_ignored_projects";
+    /** Team settings to share with the next sync, per project */
+    public static final String TEAM_SETTINGS_TO_SHARE = "team_settings_to_share";
 
     /** Tag Validation Option: Don't check printf-tags */
     public static final String DONT_CHECK_PRINTF_TAGS = "tagValidation_noCheck";
