@@ -709,6 +709,8 @@ final class SegmentMetadataGutter extends JComponent {
         revalidate();
         repaint();
         SegmentMetadataConfigDialog.refreshOpenDialog();
+        // a drag counts like a dialog change for a project's layout
+        SegmentMetadataConfigDialog.storeChangeInProject();
     }
 
     @Override
