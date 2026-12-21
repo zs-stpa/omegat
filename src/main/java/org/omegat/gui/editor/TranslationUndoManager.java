@@ -55,6 +55,7 @@ public class TranslationUndoManager implements UndoableEditListener {
     private final List<Change> redos = new ArrayList<>();
     private @Nullable Change currentState;
     private boolean inProgress;
+    private boolean grouping;
 
     public TranslationUndoManager(EditorTextArea3 editor) {
         this.editor = editor;
@@ -147,10 +148,33 @@ public class TranslationUndoManager implements UndoableEditListener {
         }
     }
 
+    /**
+     * Run several document changes as one undo step: the single events are
+     * not remembered, the result is remembered once afterwards. Calls must
+     * not be nested.
+     *
+     * @param caretPos
+     *            caret position, relative to the translation start, to
+     *            restore when this step is undone
+     * @param changes
+     *            the document changes
+     */
+    public void runAsOneEdit(int caretPos, Runnable changes) {
+        UIThreadsUtil.mustBeSwingThread();
+
+        grouping = true;
+        try {
+            changes.run();
+        } finally {
+            grouping = false;
+        }
+        remember(caretPos);
+    }
+
     public void undoableEditHappened(UndoableEditEvent e) {
         UIThreadsUtil.mustBeSwingThread();
 
-        if (inProgress || editor.getOmDocument().getTrustedChangesInProgress()) {
+        if (inProgress || grouping || editor.getOmDocument().getTrustedChangesInProgress()) {
             return;
         }
         AbstractDocument.DefaultDocumentEvent event = extractDefaultDocumentEvent(e.getEdit());

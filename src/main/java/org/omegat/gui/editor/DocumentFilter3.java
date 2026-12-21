@@ -109,7 +109,15 @@ public class DocumentFilter3 extends DocumentFilter {
         return offset < doc.getTranslationStart() || offset + length > doc.getTranslationEnd();
     }
 
-    private boolean isEditingAllowedInProtectedParts(Document3 doc, int offset, int length)
+    /**
+     * Whether the range touches a protected part of the active translation,
+     * whatever the tag editing preference says.
+     */
+    static boolean touchesProtectedPart(Document3 doc, int offset, int length) throws BadLocationException {
+        return !isEditingAllowedInProtectedParts(doc, offset, length);
+    }
+
+    private static boolean isEditingAllowedInProtectedParts(Document3 doc, int offset, int length)
             throws BadLocationException {
         SegmentBuilder segmentBuilder = doc.getController().getCurrentSegmentBuilder();
         if (segmentBuilder == null) {
@@ -130,7 +138,7 @@ public class DocumentFilter3 extends DocumentFilter {
         return true;
     }
 
-    private boolean isOffsetWithinProtectedTag(String text, ProtectedPart protectedPart, int relativeOffset,
+    private static boolean isOffsetWithinProtectedTag(String text, ProtectedPart protectedPart, int relativeOffset,
             int length, SegmentBuilder segmentBuilder, Document3 doc) {
         String protectedPartText = protectedPart.getTextInSourceSegment();
         if (protectedPartText == null) {
@@ -156,7 +164,7 @@ public class DocumentFilter3 extends DocumentFilter {
         return false;
     }
 
-    private boolean isOffsetWithinRange(int offset, int length, int rangeStart, int rangeLength) {
+    private static boolean isOffsetWithinRange(int offset, int length, int rangeStart, int rangeLength) {
         int rangeEnd = rangeStart + rangeLength;
         return (offset > rangeStart && offset < rangeEnd)
                 || (offset + length > rangeStart && offset + length < rangeEnd);

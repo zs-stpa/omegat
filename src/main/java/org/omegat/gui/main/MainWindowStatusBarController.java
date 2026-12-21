@@ -36,17 +36,26 @@ import org.omegat.core.Core;
 import org.omegat.core.CoreEvents;
 import org.omegat.core.events.IProjectEventListener;
 import org.omegat.gui.editor.EditorController;
+import org.omegat.gui.editor.EsperantoXInput;
 import org.omegat.util.OStrings;
 import org.omegat.util.Preferences;
 import org.omegat.util.StringUtil;
 import org.omegat.util.gui.UIThreadsUtil;
 import org.openide.awt.Mnemonics;
 
+import javax.swing.BorderFactory;
+import javax.swing.JLabel;
 import javax.swing.Timer;
+import javax.swing.border.Border;
+import java.awt.Color;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
 public final class MainWindowStatusBarController {
+    private static final Border ACTIVE_BORDER = BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(0x39, 0xFF, 0x14), 2, true),
+            BorderFactory.createEmptyBorder(0, 3, 0, 3));
+
     private final MainWindowStatusBar mainWindowStatusBar;
 
     public MainWindowStatusBarController() {
@@ -62,12 +71,56 @@ public final class MainWindowStatusBarController {
                 updateProgressText(progressMode);
             }
         });
+        mainWindowStatusBar.esperantoLabel.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getButton() != MouseEvent.BUTTON1) {
+                    return;
+                }
+                // The switch stays where the user clicked it until the next
+                // project event, even when the new mode would hide it.
+                esperantoShownByClick = true;
+                EsperantoXInput.setMode(EsperantoXInput.next(EsperantoXInput.getMode()));
+            }
+        });
+        updateEsperantoLabel();
+        EsperantoXInput.addModeListener(() -> UIThreadsUtil.executeInSwingThread(this::updateEsperantoLabel));
         CoreEvents.registerProjectChangeListener(eventType -> {
             if (eventType.equals(IProjectEventListener.PROJECT_CHANGE_TYPE.CLOSE)) {
                 updateProgressText(getProgressMode());
                 resetLengthLabel();
             }
+            esperantoShownByClick = false;
+            updateEsperantoLabel();
         });
+    }
+
+    private boolean esperantoShownByClick;
+
+    /**
+     * Show whether the Esperanto x method is active and in which mode. The
+     * label is framed green while active, dimmed while it does not apply,
+     * and hidden where it does not matter (see
+     * {@link EsperantoXInput#isSwitchShown()}).
+     */
+    void updateEsperantoLabel() {
+        EsperantoXInput.Mode mode = EsperantoXInput.getMode();
+        boolean active = EsperantoXInput.isActive();
+        JLabel label = mainWindowStatusBar.esperantoLabel;
+        label.setText(OStrings.getString("MW_EO_X_INPUT_LABEL"));
+        // hidden by default where no Esperanto is involved
+        // a click keeps it visible, but hiding it on purpose always wins
+        label.setVisible(mode != EsperantoXInput.Mode.HIDDEN
+                && (EsperantoXInput.isSwitchShown() || esperantoShownByClick));
+        label.setEnabled(active);
+        // A neon green frame marks the active method at a glance.
+        label.setBorder(active ? ACTIVE_BORDER : mainWindowStatusBar.esperantoBorder);
+        label.setToolTipText(OStrings.getString("MW_EO_X_INPUT_TOOLTIP_" + mode.name()));
+        // Screen readers get the state in words, not only the green frame.
+        label.getAccessibleContext().setAccessibleName(OStrings.getString(
+                active ? "MW_EO_X_INPUT_A11Y_ACTIVE" : "MW_EO_X_INPUT_A11Y_INACTIVE",
+                Mnemonics.removeMnemonics(OStrings.getString("MW_OPTIONSMENU_EO_X_INPUT_" + mode.name()))));
+        label.getAccessibleContext().setAccessibleDescription(label.getToolTipText());
     }
 
     private void resetLengthLabel() {

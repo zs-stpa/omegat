@@ -61,6 +61,7 @@ import org.omegat.gui.dialogs.LogDialogController;
 import org.omegat.gui.dialogs.VersionCheckDialog;
 import org.omegat.gui.editor.EditorSettings;
 import org.omegat.gui.editor.EditorUtils;
+import org.omegat.gui.editor.EsperantoXInput;
 import org.omegat.gui.editor.IEditor;
 import org.omegat.gui.editor.SegmentExportImport;
 import org.omegat.gui.exttrans.MachineTranslationInfo;
@@ -757,6 +758,22 @@ public final class MainWindowMenuHandler extends BaseMainWindowMenuHandler {
             JCheckBoxMenuItem jcm = (JCheckBoxMenuItem) o;
             Core.getEditor().getSettings().setDoFontFallback(jcm.isSelected());
         }
+    }
+
+    public void optionsEsperantoAutoRadioButtonMenuItemActionPerformed() {
+        EsperantoXInput.setMode(EsperantoXInput.Mode.AUTO);
+    }
+
+    public void optionsEsperantoOnRadioButtonMenuItemActionPerformed() {
+        EsperantoXInput.setMode(EsperantoXInput.Mode.ON);
+    }
+
+    public void optionsEsperantoOffRadioButtonMenuItemActionPerformed() {
+        EsperantoXInput.setMode(EsperantoXInput.Mode.OFF);
+    }
+
+    public void optionsEsperantoHiddenRadioButtonMenuItemActionPerformed() {
+        EsperantoXInput.setMode(EsperantoXInput.Mode.HIDDEN);
     }
 
     public void viewDisplayModificationInfoNoneRadioButtonMenuItemActionPerformed() {
