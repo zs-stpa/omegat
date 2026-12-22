@@ -445,6 +445,14 @@ public class EditorController implements IEditor {
      * preferences. Called at startup and from the settings menu of the pane.
      */
     void updateMetadataGutter() {
+        updateMetadataGutter(true);
+    }
+
+    /**
+     * Updates the gutter; recentre false keeps the viewport where it is, for
+     * a change anchored to the line under the mouse.
+     */
+    void updateMetadataGutter(boolean recentre) {
         boolean visible = Preferences.isPreference(Preferences.EDITOR_METADATA_GUTTER);
         // The gutter sits left of the text, or right of it when the text
         // pair leads the configured column order.
@@ -475,7 +483,7 @@ public class EditorController implements IEditor {
         lastGutterVisible = visible;
         lastGutterAfter = after;
         lastGutterWidth = gutterWidth;
-        if (geometryChanged && Core.getProject().isProjectLoaded() && m_docSegList != null) {
+        if (recentre && geometryChanged && Core.getProject().isProjectLoaded() && m_docSegList != null) {
             // The changed gutter width reflows the text; keep the active
             // segment centred. Runs after the pending revalidation.
             SwingUtilities.invokeLater(() -> {
