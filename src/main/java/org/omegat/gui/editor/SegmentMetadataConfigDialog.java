@@ -48,6 +48,7 @@ import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.time.format.DateTimeFormatter;
+import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 import java.util.function.ToIntFunction;
 import java.util.regex.Pattern;
@@ -142,8 +143,8 @@ final class SegmentMetadataConfigDialog extends JDialog {
             storeChangeInProject();
         };
 
-        showToggle = new JCheckBox(OStrings.getString("GUI_EDITORWINDOW_GUTTER_SHOW"),
-                Preferences.isPreference(Preferences.EDITOR_METADATA_GUTTER));
+        showToggle = new JCheckBox("", Preferences.isPreference(Preferences.EDITOR_METADATA_GUTTER));
+        Mnemonics.setLocalizedText(showToggle, OStrings.getString("GUI_EDITORWINDOW_GUTTER_SHOW"));
         showToggle.addActionListener(e -> {
             Preferences.setPreference(Preferences.EDITOR_METADATA_GUTTER,
                     showToggle.isSelected());
@@ -171,9 +172,13 @@ final class SegmentMetadataConfigDialog extends JDialog {
                 Component cell = super.prepareRenderer(renderer, row, column);
                 // While the texts are stacked, the target row is mostly
                 // inert; its alignment controls stay live and keep their look.
-                setEnabledTree(cell,
-                        column == 4 || column == 3 || !(model.columnAt(row) == Column.TARGET_TEXT
-                                && ColumnTableModel.stacked()));
+                // The font buttons keep their own enabled state at the
+                // limits of the step range.
+                if (column != 6) {
+                    setEnabledTree(cell,
+                            column == 4 || column == 3 || !(model.columnAt(row) == Column.TARGET_TEXT
+                                    && ColumnTableModel.stacked()));
+                }
                 return cell;
             }
         };
@@ -187,6 +192,7 @@ final class SegmentMetadataConfigDialog extends JDialog {
         table.setFocusTraversalKeys(KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, null);
         installMoveButtons(table, model);
         installKeyBindings(table, model);
+        installFontKeys(table, model, fontSizeProvider);
         table.getColumnModel().getColumn(3).setCellRenderer(new OptionCellRenderer());
         table.getColumnModel().getColumn(3).setCellEditor(new OptionCellEditor(model, onChange));
         table.getColumnModel().getColumn(4).setCellRenderer(new AlignmentRenderer());
@@ -344,6 +350,9 @@ final class SegmentMetadataConfigDialog extends JDialog {
             defaults.put(column.getWidthKey(), "0");
             defaults.put(column.getWidthRefKey(), "0");
             defaults.put(column.getAlignmentKey(), column.defaultAlignment().name());
+            if (!column.isText()) {
+                defaults.put(column.getFontKey(), "0");
+            }
             if (column.isText()) {
                 defaults.put(column.getFillWeightKey(), "50");
             }
@@ -588,6 +597,10 @@ final class SegmentMetadataConfigDialog extends JDialog {
      */
     static String sanitizeImportedValue(String key, String value) {
         for (Column column : Column.values()) {
+            if (key.equals(column.getFontKey())) {
+                return String.valueOf(clampInt(value, SegmentMetadataGutter.MIN_FONT_STEP,
+                        SegmentMetadataGutter.MAX_FONT_STEP, 0));
+            }
             if (key.equals(column.getWidthKey())) {
                 return String.valueOf(
                         clampInt(value, 0, WidthSliderPanel.MAX_WIDTH, 0));
@@ -733,7 +746,8 @@ final class SegmentMetadataConfigDialog extends JDialog {
     }
 
     private JCheckBox createGutterToggle(String labelKey, String prefKey, Runnable onChange) {
-        JCheckBox box = new JCheckBox(OStrings.getString(labelKey), Preferences.isPreference(prefKey));
+        JCheckBox box = new JCheckBox("", Preferences.isPreference(prefKey));
+        Mnemonics.setLocalizedText(box, OStrings.getString(labelKey));
         box.addActionListener(e -> {
             Preferences.setPreference(prefKey, box.isSelected());
             onChange.run();
@@ -788,6 +802,54 @@ final class SegmentMetadataConfigDialog extends JDialog {
                 }
             }
         });
+    }
+
+    /**
+     * The font column; minus and plus change the font size of the selected
+     * metadata row, 0 resets it.
+     */
+    private void installFontKeys(JTable table, ColumnTableModel model, IntSupplier fontSizeProvider) {
+        table.getColumnModel().getColumn(6).setCellRenderer(new FontStepRenderer());
+        table.getColumnModel().getColumn(6)
+                .setCellEditor(new FontStepEditor(model, onChange, fontSizeProvider));
+        javax.swing.InputMap keys = table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+        for (KeyStroke smaller : new KeyStroke[] { KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, 0),
+                KeyStroke.getKeyStroke(KeyEvent.VK_SUBTRACT, 0) }) {
+            keys.put(smaller, "gutterRowFontSmaller");
+        }
+        for (KeyStroke larger : new KeyStroke[] { KeyStroke.getKeyStroke(KeyEvent.VK_PLUS, 0),
+                KeyStroke.getKeyStroke(KeyEvent.VK_ADD, 0),
+                KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, InputEvent.SHIFT_DOWN_MASK) }) {
+            keys.put(larger, "gutterRowFontLarger");
+        }
+        for (KeyStroke reset : new KeyStroke[] { KeyStroke.getKeyStroke(KeyEvent.VK_0, 0),
+                KeyStroke.getKeyStroke(KeyEvent.VK_NUMPAD0, 0) }) {
+            keys.put(reset, "gutterRowFontReset");
+        }
+        // 0 is the reset: the delta that brings the step back to zero
+        for (int delta : new int[] { -1, 1, 0 }) {
+            String name = delta < 0 ? "gutterRowFontSmaller" : delta > 0 ? "gutterRowFontLarger"
+                    : "gutterRowFontReset";
+            table.getActionMap().put(name,
+                    new AbstractAction() {
+                        @Override
+                        public void actionPerformed(ActionEvent e) {
+                            int row = table.getSelectedRow();
+                            if (table.isEditing() || row < 0 || !model.isCellEditable(row, 6)
+                                    || isLayoutApplying()) {
+                                return;
+                            }
+                            Column column = model.columnAt(row);
+                            int change = delta != 0 ? delta : -column.getFontStep();
+                            if (change != 0 && SegmentMetadataGutter.changeFontStep(column, change,
+                                    fontSizeProvider.getAsInt())) {
+                                model.fireTableRowsUpdated(row, row);
+                                onChange.run();
+                                relayoutEditorText();
+                            }
+                        }
+                    });
+        }
     }
 
     private void installKeyBindings(JTable table, ColumnTableModel model) {
@@ -1131,6 +1193,94 @@ final class SegmentMetadataConfigDialog extends JDialog {
                 OStrings.getString("GUI_EDITORWINDOW_GUTTER_TABLE_ALIGN") + " " + column.getLabel());
         button.setToolTipText(OStrings.getString("GUI_EDITORWINDOW_GUTTER_TABLE_A11Y"));
         return button;
+    }
+
+    /** The font size step of a column with smaller and larger buttons. */
+    private static JPanel createFontStepPanel(Column column, @Nullable IntConsumer onStep) {
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEADING, 2, 1));
+        panel.setOpaque(false);
+        JButton smaller = new JButton("\u2212");
+        JButton larger = new JButton("+");
+        // The value itself resets the step to zero with a click.
+        JButton step = new JButton(fontStepText(column.getFontStep()));
+        step.setBorderPainted(false);
+        step.setContentAreaFilled(false);
+        step.setEnabled(column.getFontStep() != 0);
+        step.setToolTipText(OStrings.getString("GUI_EDITORWINDOW_GUTTER_FONT_RESET"));
+        smaller.setToolTipText(OStrings.getString("GUI_EDITORWINDOW_GUTTER_FONT_SMALLER"));
+        larger.setToolTipText(OStrings.getString("GUI_EDITORWINDOW_GUTTER_FONT_LARGER"));
+        for (JButton button : new JButton[] { smaller, step, larger }) {
+            button.setMargin(new java.awt.Insets(0, 4, 0, 4));
+            button.setFocusable(false);
+        }
+        smaller.setEnabled(column.getFontStep() > SegmentMetadataGutter.MIN_FONT_STEP);
+        larger.setEnabled(column.getFontStep() < SegmentMetadataGutter.MAX_FONT_STEP);
+        if (onStep != null) {
+            smaller.addActionListener(e -> onStep.accept(-1));
+            step.addActionListener(e -> onStep.accept(-column.getFontStep()));
+            larger.addActionListener(e -> onStep.accept(1));
+        }
+        panel.add(smaller);
+        panel.add(step);
+        panel.add(larger);
+        return panel;
+    }
+
+    /** "±0", "+2" or "−1" points. */
+    static String fontStepText(int step) {
+        return step == 0 ? "\u00B10" : step > 0 ? "+" + step : "\u2212" + (-step);
+    }
+
+    /** Shows the font size step of the enabled metadata rows. */
+    private static final class FontStepRenderer implements TableCellRenderer {
+
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value,
+                boolean isSelected, boolean hasFocus, int row, int column) {
+            ColumnTableModel model = (ColumnTableModel) table.getModel();
+            if (!model.isCellEditable(row, column)) {
+                return new JPanel();
+            }
+            return createFontStepPanel(model.columnAt(row), null);
+        }
+    }
+
+    /** Makes the font size of a metadata column smaller or larger. */
+    private static final class FontStepEditor extends AbstractCellEditor implements TableCellEditor {
+
+        private final ColumnTableModel model;
+        private final Runnable onChange;
+        private final IntSupplier fontSizeProvider;
+
+        FontStepEditor(ColumnTableModel model, Runnable onChange, IntSupplier fontSizeProvider) {
+            this.model = model;
+            this.onChange = onChange;
+            this.fontSizeProvider = fontSizeProvider;
+        }
+
+        @Override
+        public Object getCellEditorValue() {
+            return "";
+        }
+
+        @Override
+        public Component getTableCellEditorComponent(JTable table, Object value,
+                boolean isSelected, int row, int column) {
+            Column gutterColumn = model.columnAt(row);
+            return createFontStepPanel(gutterColumn, delta -> {
+                if (isLayoutApplying()) {
+                    return;
+                }
+                if (SegmentMetadataGutter.changeFontStep(gutterColumn, delta,
+                        fontSizeProvider.getAsInt())) {
+                    stopCellEditing();
+                    model.fireTableRowsUpdated(row, row);
+                    onChange.run();
+                    // a wider column moves the text beside it
+                    relayoutEditorText();
+                }
+            });
+        }
     }
 
     /** Shows the alignment toggle of eligible rows. */
@@ -1492,7 +1642,7 @@ final class SegmentMetadataConfigDialog extends JDialog {
 
         @Override
         public int getColumnCount() {
-            return 6;
+            return 7;
         }
 
         @Override
@@ -1510,6 +1660,8 @@ final class SegmentMetadataConfigDialog extends JDialog {
                 return OStrings.getString("GUI_EDITORWINDOW_GUTTER_TABLE_ALIGN");
             case 5:
                 return OStrings.getString("GUI_EDITORWINDOW_GUTTER_TABLE_WIDTH");
+            case 6:
+                return OStrings.getString("GUI_EDITORWINDOW_GUTTER_TABLE_FONT");
             default:
                 return "";
             }
@@ -1543,6 +1695,11 @@ final class SegmentMetadataConfigDialog extends JDialog {
             }
             if (column == 4) {
                 return gutterColumn.isEnabled() && gutterColumn != Column.COLOR;
+            }
+            if (column == 6) {
+                // The texts follow the editor font; only metadata columns
+                // have a font size of their own.
+                return gutterColumn.isEnabled() && !gutterColumn.isText();
             }
             // The stacked texts fill the editor width, so no width control.
             return column == 5 && gutterColumn.isEnabled()

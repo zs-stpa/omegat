@@ -26,6 +26,7 @@
 package org.omegat.gui.editor;
 
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -34,6 +35,7 @@ import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.Toolkit;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseEvent;
@@ -51,6 +53,7 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 import javax.swing.JComponent;
+import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -103,6 +106,13 @@ final class SegmentMetadataGutter extends JComponent {
             return values[(ordinal() + 1) % values.length];
         }
     }
+
+    /**
+     * Smallest and largest font size step of a column, in points: at most a
+     * little larger than the segment text, whose lines set the row height.
+     */
+    static final int MIN_FONT_STEP = -6;
+    static final int MAX_FONT_STEP = 4;
 
     /** Columns of the gutter, in display order. */
     enum Column {
@@ -197,6 +207,23 @@ final class SegmentMetadataGutter extends JComponent {
         /** Preference key of the font size at which the width was chosen. */
         String getWidthRefKey() {
             return prefKey + "_width_ref";
+        }
+
+        /**
+         * Preference key of the font size step of the column, in points
+         * relative to the gutter font; 0 = like the other columns.
+         */
+        String getFontKey() {
+            return prefKey + "_font";
+        }
+
+        /** The font size step of the column, kept in its working range. */
+        int getFontStep() {
+            if (isText()) {
+                return 0;
+            }
+            return Math.max(MIN_FONT_STEP,
+                    Math.min(MAX_FONT_STEP, Preferences.getPreferenceDefault(getFontKey(), 0)));
         }
 
         /** Preference key of the user-chosen alignment. */
@@ -578,6 +605,95 @@ final class SegmentMetadataGutter extends JComponent {
         };
         addMouseListener(resizer);
         addMouseMotionListener(resizer);
+        installColumnZoom();
+    }
+
+    /**
+     * Client property telling an application-wide Ctrl/Cmd + wheel zoom to
+     * leave the wheel to this component, which zooms its own columns.
+     */
+    public static final String OWN_WHEEL_ZOOM = "OmegaT.ownWheelZoom";
+
+    private double wheelAccumulated;
+    private @Nullable Column wheelColumn;
+
+    /**
+     * Ctrl/Cmd + mouse wheel over a metadata column zooms that column only;
+     * any other wheel event goes on to the enclosing scroll pane.
+     */
+    private void installColumnZoom() {
+        putClientProperty(OWN_WHEEL_ZOOM, Boolean.TRUE);
+        int shortcutMask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+        addMouseWheelListener(e -> {
+            // shift (a sideways trackpad swipe) keeps scrolling
+            Column column = (e.getModifiersEx() & shortcutMask) != 0 && !e.isShiftDown()
+                    ? nearestColumnAt(e.getX()) : null;
+            if (column == null) {
+                // Plain wheel: scrolling stays with the scroll pane.
+                Component parent = getParent();
+                if (parent != null) {
+                    parent.dispatchEvent(SwingUtilities.convertMouseEvent(this, e, parent));
+                }
+                return;
+            }
+            if (column != wheelColumn) {
+                // A rest of a gesture over another column must not count.
+                wheelColumn = column;
+                wheelAccumulated = 0;
+            }
+            wheelAccumulated += e.getPreciseWheelRotation();
+            int steps = (int) wheelAccumulated;
+            if (steps != 0) {
+                wheelAccumulated -= steps;
+                zoomColumn(column, -steps, e.getY());
+            }
+            e.consume();
+        });
+    }
+
+    /**
+     * The metadata column at x, a gap counting to the nearer neighbour, so a
+     * gesture drifting a few pixels does not leave the column; null when the
+     * gutter shows no metadata column.
+     */
+    private @Nullable Column nearestColumnAt(int eventX) {
+        SegmentBuilder[] builders = builders();
+        if (builders == null) {
+            return null;
+        }
+        Column nearest = null;
+        int best = Integer.MAX_VALUE;
+        int x = LEADING_INSET;
+        for (Column column : Column.gutterColumns()) {
+            if (!column.isEnabled()) {
+                continue;
+            }
+            int width = columnWidth(column, builders);
+            int distance = eventX < x ? x - eventX : eventX >= x + width ? eventX - (x + width) + 1 : 0;
+            if (!column.isText() && distance < best) {
+                best = distance;
+                nearest = column;
+            }
+            x += width + COLUMN_GAP;
+        }
+        return nearest;
+    }
+
+    /**
+     * Changes the font size of one column and shows the result, keeping the
+     * text line under the mouse in place.
+     */
+    void zoomColumn(Column column, int delta, int anchorY) {
+        if (SegmentMetadataConfigDialog.isLayoutApplying()) {
+            return;
+        }
+        keepLineAnchored(editor, anchorY, () -> {
+            if (changeFontStep(column, delta, editor.getFont().getSize())) {
+                controller.updateMetadataGutter(false);
+                SegmentMetadataConfigDialog.refreshOpenDialog();
+                SegmentMetadataConfigDialog.storeChangeInProject();
+            }
+        });
     }
 
     /**
@@ -669,13 +785,12 @@ final class SegmentMetadataGutter extends JComponent {
         if (builders == null) {
             return null;
         }
-        FontMetrics fm = getFontMetrics(getRowFont(true));
         int x = LEADING_INSET;
         for (Column column : Column.gutterColumns()) {
             if (!column.isEnabled()) {
                 continue;
             }
-            x += columnWidth(column, builders, fm) + COLUMN_GAP;
+            x += columnWidth(column, builders) + COLUMN_GAP;
             if (Math.abs(eventX - (x - COLUMN_GAP / 2 - 1)) <= 4) {
                 return column;
             }
@@ -689,7 +804,6 @@ final class SegmentMetadataGutter extends JComponent {
         if (builders == null) {
             return;
         }
-        FontMetrics fm = getFontMetrics(getRowFont(true));
         int start = LEADING_INSET;
         for (Column other : Column.gutterColumns()) {
             if (other == column || !other.isEnabled()) {
@@ -698,7 +812,7 @@ final class SegmentMetadataGutter extends JComponent {
                 }
                 continue;
             }
-            start += columnWidth(other, builders, fm) + COLUMN_GAP;
+            start += columnWidth(other, builders) + COLUMN_GAP;
         }
         // Clamped to the slider range, so the drag and the dialog agree.
         int width = Math.max(SegmentMetadataConfigDialog.WidthSliderPanel.MIN_WIDTH,
@@ -719,11 +833,10 @@ final class SegmentMetadataGutter extends JComponent {
         if (builders == null) {
             return new Dimension(0, 0);
         }
-        FontMetrics fm = getFontMetrics(getRowFont(true));
         int width = LEADING_INSET;
         for (Column column : Column.gutterColumns()) {
             if (column.isEnabled()) {
-                width += columnWidth(column, builders, fm) + COLUMN_GAP;
+                width += columnWidth(column, builders) + COLUMN_GAP;
             }
         }
         return new Dimension(width, editor.getHeight());
@@ -742,9 +855,6 @@ final class SegmentMetadataGutter extends JComponent {
         }
         g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
                 RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        Font rowFont = getRowFont(false);
-        Font activeFont = getRowFont(true);
-        FontMetrics fm = getFontMetrics(activeFont);
         Color muted = mix(editor.getForeground(), editor.getBackground());
         int clipTop = g.getClipBounds().y;
         int clipBottom = clipTop + g.getClipBounds().height;
@@ -770,8 +880,15 @@ final class SegmentMetadataGutter extends JComponent {
             }
         }
         int[] columnWidths = new int[enabledColumns.size()];
+        Font[] columnFonts = new Font[enabledColumns.size()];
+        Font[] columnActiveFonts = new Font[enabledColumns.size()];
+        FontMetrics[] columnMetrics = new FontMetrics[enabledColumns.size()];
         for (int c = 0; c < columnWidths.length; c++) {
-            columnWidths[c] = columnWidth(enabledColumns.get(c), builders, fm);
+            Column column = enabledColumns.get(c);
+            columnWidths[c] = columnWidth(column, builders);
+            columnFonts[c] = getRowFont(false, column);
+            columnActiveFonts[c] = getRowFont(true, column);
+            columnMetrics[c] = getFontMetrics(columnActiveFonts[c]);
         }
 
         for (int i = firstRowIndex(builders, clipTopOffset); i < builders.length; i++) {
@@ -809,20 +926,13 @@ final class SegmentMetadataGutter extends JComponent {
                 int gapCentre = rowTop - getFontMetrics(editor.getFont()).getHeight() / 2;
                 g2.drawLine(0, gapCentre, getWidth(), gapCentre);
             }
-            g2.setFont(builder.isActive() ? activeFont : rowFont);
             g2.setColor(muted);
-            // Alignment must measure with the font this row is drawn in: the
-            // active row is bold, so the shared (bold) column metrics would
-            // overestimate plain rows and push trailing text off the edge.
-            FontMetrics rowFm = g2.getFontMetrics();
             // The texts start at the first displayed text line, so the
             // modification info line of the segment keeps the full width.
             int textTop = textLineTop(builder, rowTop);
             // The text centre sits on the centre line of the source text:
             // its glyph centre approximated from the editor font metrics.
             FontMetrics editorFm = getFontMetrics(editor.getFont());
-            int baseline = textTop + (editorFm.getAscent() + editorFm.getDescent()) / 2
-                    + (fm.getAscent() - fm.getDescent()) / 2;
             int x = LEADING_INSET;
             TMXEntry trans = Core.getProject().getTranslationInfo(builder.getSourceTextEntry());
             for (int c = 0; c < columnWidths.length; c++) {
@@ -830,13 +940,21 @@ final class SegmentMetadataGutter extends JComponent {
                 int columnWidth = columnWidths[c];
                 Graphics2D cell = (Graphics2D) g2.create();
                 try {
+                    // metrics, clip and baseline follow the column's font
+                    FontMetrics cellFm = columnMetrics[c];
+                    cell.setFont(builder.isActive() ? columnActiveFonts[c] : columnFonts[c]);
+                    // alignment measures with the row's font (bold if active)
+                    FontMetrics rowFm = cell.getFontMetrics();
+                    int baseline = textTop + (editorFm.getAscent() + editorFm.getDescent()) / 2
+                            + (cellFm.getAscent() - cellFm.getDescent()) / 2;
                     if (column == Column.COLOR) {
                         // The target pair sits at the height of the first
                         // translation line, so the clip spans the segment.
                         cell.clipRect(x, rowTop, columnWidth, getHeight() - rowTop);
-                        paintColorSwatch(cell, x, columnWidth, rowTop, fm, builder, muted);
+                        paintColorSwatch(cell, x, columnWidth, rowTop, cellFm, builder, muted);
                     } else {
-                        cell.clipRect(x, textTop, columnWidth, fm.getHeight());
+                        cell.clipRect(x, Math.min(textTop, baseline - cellFm.getAscent()), columnWidth,
+                                Math.max(cellFm.getHeight(), editorFm.getHeight()));
                         String value = value(column, builder, trans);
                         int textX;
                         switch (column.getAlignment()) {
@@ -1152,13 +1270,12 @@ final class SegmentMetadataGutter extends JComponent {
         if (builders == null) {
             return null;
         }
-        FontMetrics fm = getFontMetrics(getRowFont(true));
         int x = LEADING_INSET;
         for (Column column : Column.gutterColumns()) {
             if (!column.isEnabled()) {
                 continue;
             }
-            int width = columnWidth(column, builders, fm);
+            int width = columnWidth(column, builders);
             if (eventX >= x && eventX < x + width) {
                 return column;
             }
@@ -1251,14 +1368,14 @@ final class SegmentMetadataGutter extends JComponent {
     /** The effective width of the column right now, for the width slider. */
     int currentColumnWidth(Column column) {
         SegmentBuilder[] builders = builders();
-        return columnWidth(column, builders == null ? new SegmentBuilder[0] : builders,
-                getFontMetrics(getRowFont(true)));
+        return columnWidth(column, builders == null ? new SegmentBuilder[0] : builders);
     }
 
-    private int columnWidth(Column column, SegmentBuilder[] builders, FontMetrics fm) {
+    private int columnWidth(Column column, SegmentBuilder[] builders) {
+        FontMetrics fm = getFontMetrics(getRowFont(true, column));
         // The user width is stored with the font size it was chosen at and
-        // scales with the current editor font size; a future smooth zoom
-        // inherits that scaling for free.
+        // scales with the current editor font size; a column's own font
+        // step rescales the stored width when it changes.
         int userWidth = Preferences.getPreferenceDefault(column.getWidthKey(), 0);
         if (userWidth > 0) {
             int referenceSize = Preferences.getPreferenceDefault(column.getWidthRefKey(), 0);
@@ -1687,6 +1804,42 @@ final class SegmentMetadataGutter extends JComponent {
         Font font = editor.getFont();
         font = font.deriveFont(Math.max(8f, font.getSize() - 2f));
         return active ? font.deriveFont(Font.BOLD) : font;
+    }
+
+    /**
+     * Changes the font size step of a metadata column; a width chosen by the
+     * user grows and shrinks with the font, so the values keep fitting.
+     *
+     * @param editorFontSize
+     *            the editor font size, the base of the gutter font
+     * @return whether the step changed
+     */
+    static boolean changeFontStep(Column column, int delta, int editorFontSize) {
+        if (column.isText()) {
+            return false;
+        }
+        int old = column.getFontStep();
+        int step = Math.max(MIN_FONT_STEP, Math.min(MAX_FONT_STEP, old + delta));
+        if (step == old) {
+            return false;
+        }
+        int userWidth = Preferences.getPreferenceDefault(column.getWidthKey(), 0);
+        if (userWidth > 0) {
+            float base = Math.max(8f, editorFontSize - 2f);
+            int width = Math.round(userWidth * Math.max(6f, base + step) / Math.max(6f, base + old));
+            Preferences.setPreference(column.getWidthKey(),
+                    Math.max(SegmentMetadataConfigDialog.WidthSliderPanel.MIN_WIDTH,
+                            Math.min(SegmentMetadataConfigDialog.WidthSliderPanel.MAX_WIDTH, width)));
+        }
+        Preferences.setPreference(column.getFontKey(), step);
+        return true;
+    }
+
+    /** The row font of one column, with the column's own size step. */
+    private Font getRowFont(boolean active, Column column) {
+        Font font = getRowFont(active);
+        int step = column.getFontStep();
+        return step == 0 ? font : font.deriveFont(Math.max(6f, font.getSize2D() + step));
     }
 
     private static Color mix(Color fg, Color bg) {
