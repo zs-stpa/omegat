@@ -37,6 +37,7 @@ import org.omegat.core.CoreEvents;
 import org.omegat.core.events.IProjectEventListener;
 import org.omegat.gui.editor.EditorController;
 import org.omegat.gui.editor.EsperantoXInput;
+import org.omegat.gui.editor.EsperantoXKeyDispatcher;
 import org.omegat.util.OStrings;
 import org.omegat.util.Preferences;
 import org.omegat.util.StringUtil;
@@ -84,6 +85,8 @@ public final class MainWindowStatusBarController {
             }
         });
         updateEsperantoLabel();
+        // The x method works in every text field, not only in the editor.
+        EsperantoXKeyDispatcher.install();
         EsperantoXInput.addModeListener(() -> UIThreadsUtil.executeInSwingThread(this::updateEsperantoLabel));
         CoreEvents.registerProjectChangeListener(eventType -> {
             if (eventType.equals(IProjectEventListener.PROJECT_CHANGE_TYPE.CLOSE)) {
