@@ -40,6 +40,7 @@ import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Frame;
 import java.awt.HeadlessException;
 import java.awt.Toolkit;
@@ -405,6 +406,32 @@ public class MainWindow implements IMainWindow {
         displayWarningRB(warningKey, null, params);
     }
 
+    // widest warning line, in average characters, before it wraps
+    private static final int WARNING_WRAP_COLUMNS = 70;
+
+    /**
+     * Read-only text that wraps at word boundaries instead of widening the
+     * dialog; it can be selected and copied and is read by screen readers.
+     */
+    static JTextArea wrappedMessage(String msg) {
+        JTextArea text = new JTextArea(msg);
+        text.setEditable(false);
+        text.setLineWrap(true);
+        text.setWrapStyleWord(true);
+        text.setOpaque(false);
+        text.setBorder(BorderFactory.createEmptyBorder());
+        text.setFont(UIManager.getFont("Label.font"));
+        text.setForeground(UIManager.getColor("Label.foreground"));
+        FontMetrics fm = text.getFontMetrics(text.getFont());
+        int natural = Arrays.stream(msg.split("\\n")).mapToInt(fm::stringWidth).max().orElse(0);
+        int width = Math.min(natural + fm.charWidth(' '), fm.charWidth('n') * WARNING_WRAP_COLUMNS);
+        // fix the width, then let the text area compute its wrapped height
+        text.setSize(width, Short.MAX_VALUE);
+        text.setPreferredSize(new Dimension(width, text.getPreferredSize().height));
+        text.getAccessibleContext().setAccessibleName(OStrings.getString("TF_WARNING"));
+        return text;
+    }
+
     @Override
     public void displayWarningRB(final String warningKey, final String supercedesKey,
             final Object... params) {
@@ -427,9 +454,7 @@ public class MainWindow implements IMainWindow {
             lastDialogText.setLayout(new BoxLayout(lastDialogText, BoxLayout.PAGE_AXIS));
             lastDialogText.setBorder(BorderFactory.createEmptyBorder());
             String[] messages = msg.split("\\n");
-            Arrays.stream(messages).forEach(m -> {
-                lastDialogText.add(new JLabel(m));
-            });
+            lastDialogText.add(wrappedMessage(msg));
             lastDialogKey = warningKey;
 
             mainWindowStatusBarController.showStatusMessage(messages[0]);
