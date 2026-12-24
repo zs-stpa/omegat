@@ -34,12 +34,15 @@ import java.io.File;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 
+import javax.swing.JOptionPane;
 import javax.swing.SwingWorker;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
+import org.jspecify.annotations.Nullable;
 import org.omegat.core.Core;
 import org.omegat.core.team2.RemoteRepositoryFactory;
+import org.omegat.core.team2.impl.GITRemoteRepository2;
 import org.omegat.gui.main.IMainWindow;
 import org.omegat.util.HttpConnectionUtils;
 import org.omegat.util.Log;
@@ -58,6 +61,8 @@ public class NewTeamProjectController {
     private RepoTypeWorker repoTypeWorker = null;
     private String repoType;
     private boolean ok;
+    // OK stays off while the remote is asked for the custom branch
+    private boolean checkingBranch;
 
     public NewTeamProjectController(IMainWindow mainWindow) {
         mw = mainWindow;
@@ -79,7 +84,7 @@ public class NewTeamProjectController {
         RepositoryDefinition repo = new RepositoryDefinition();
         repo.setType(getRepoType());
         repo.setUrl(getRepoUrl());
-        if (isCustomBranch()) {
+        if (isCustomBranch() && "git".equals(getRepoType())) {
             repo.setBranch(getBranchName());
         }
         return repo;
@@ -119,6 +124,25 @@ public class NewTeamProjectController {
         });
         dialog.txtRepositoryOrProjectFileURL.addActionListener(e -> dialog.btnOk.doClick());
         dialog.txtDirectory.addActionListener(this::txtDirectoryActionPerformed);
+        dialog.txtBranchName.getAccessibleContext()
+                .setAccessibleName(OStrings.getString("TEAM_NEW_PROJECT_CUSTOM_BRANCH").replace("&", ""));
+        dialog.txtBranchName.getAccessibleContext()
+                .setAccessibleDescription(OStrings.getString("TEAM_NEW_PROJECT_BRANCH_NAME_DESC"));
+        dialog.txtBranchName.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                updateDialog();
+            }
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                updateDialog();
+            }
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                updateDialog();
+            }
+        });
+        dialog.txtBranchName.addActionListener(e -> dialog.btnOk.doClick());
         dialog.txtBranchName.addFocusListener(new FocusAdapter() {
             @Override
             public void focusLost(FocusEvent evt) {
@@ -173,7 +197,7 @@ public class NewTeamProjectController {
     }
 
     public String getBranchName() {
-        return dialog.txtBranchName.getText();
+        return dialog.txtBranchName.getText().trim();
     }
 
     private synchronized void detectRepoOrFile() {
@@ -187,6 +211,7 @@ public class NewTeamProjectController {
         if (url.startsWith("git!")) {
             dialog.detectedRepoOrProjectFileLabel.setText(OStrings.getString("TEAM_DETECTED_REPO_GIT"));
             repoType = "git";
+            dialog.customBranchRB.setEnabled(true);
             suggestLocalFolder();
         } else if (url.startsWith("svn!")) {
             dialog.detectedRepoOrProjectFileLabel.setText(OStrings.getString("TEAM_DETECTED_REPO_SVN"));
@@ -242,6 +267,7 @@ public class NewTeamProjectController {
 
     private void clearRepo() {
         repoType = null;
+        dialog.customBranchRB.setEnabled(false);
         dialog.detectedRepoOrProjectFileLabel.setText(" ");
         if (repoTypeWorker != null) {
             repoTypeWorker.cancel(true);
@@ -303,7 +329,7 @@ public class NewTeamProjectController {
         boolean dirOK = !dir.isEmpty() && !new File(dir).exists();
         boolean typeDetected = repoType != null;
         boolean branchSpecified = !StringUtil.isEmpty(getBranchName()) || !isCustomBranch();
-        dialog.btnOk.setEnabled(dirOK && typeDetected && branchSpecified);
+        dialog.btnOk.setEnabled(!checkingBranch && dirOK && typeDetected && branchSpecified);
     }
 
     private void btnCancelActionPerformed(ActionEvent evt) {
@@ -315,8 +341,64 @@ public class NewTeamProjectController {
     }
 
     private void btnOkActionPerformed(ActionEvent evt) {
-        ok = true;
-        dialog.dispose();
+        if (!isCustomBranch() || !"git".equals(repoType)) {
+            ok = true;
+            dialog.dispose();
+            return;
+        }
+        // ask the remote off the event thread, with visible progress
+        String url = getRepoUrl();
+        String branch = getBranchName();
+        String detected = dialog.detectedRepoOrProjectFileLabel.getText();
+        setCheckingBranch(true);
+        dialog.detectedRepoOrProjectFileLabel.setText(OStrings.getString("RMD_CHECKING_BRANCHES"));
+        new SwingWorker<@Nullable Boolean, Void>() {
+            @Override
+            protected @Nullable Boolean doInBackground() {
+                return GITRemoteRepository2.remoteBranchExists(url, branch);
+            }
+
+            @Override
+            protected void done() {
+                setCheckingBranch(false);
+                if (repoType != null) {
+                    dialog.detectedRepoOrProjectFileLabel.setText(detected);
+                }
+                if (!dialog.isDisplayable()) {
+                    return;
+                }
+                Boolean exists = null;
+                try {
+                    exists = get();
+                } catch (InterruptedException | ExecutionException e) {
+                    Log.log(e);
+                }
+                if (Boolean.FALSE.equals(exists)) {
+                    JOptionPane.showMessageDialog(dialog, OStrings.getString("RMD_INVALID_BRANCH", branch, url),
+                            OStrings.getString("TF_ERROR"), JOptionPane.ERROR_MESSAGE);
+                    dialog.txtBranchName.requestFocusInWindow();
+                    return;
+                }
+                if (!url.equals(getRepoUrl()) || !branch.equals(getBranchName())) {
+                    // edited while asking: the user confirms the new input
+                    return;
+                }
+                ok = true;
+                dialog.dispose();
+            }
+        }.execute();
+    }
+
+    private void setCheckingBranch(boolean checking) {
+        checkingBranch = checking;
+        if (checking) {
+            // the focused OK is about to be disabled
+            dialog.btnCancel.requestFocusInWindow();
+        }
+        String status = checking ? OStrings.getString("RMD_CHECKING_BRANCHES") : null;
+        dialog.btnOk.getAccessibleContext().setAccessibleDescription(status);
+        dialog.btnCancel.getAccessibleContext().setAccessibleDescription(status);
+        updateDialog();
     }
 
     private void btnDirectoryActionPerformed(ActionEvent evt) {
@@ -354,6 +436,9 @@ public class NewTeamProjectController {
 
     private void branchRBActionPerformed(ActionEvent evt) {
         dialog.txtBranchName.setEnabled(dialog.customBranchRB.isSelected());
+        if (dialog.customBranchRB.isSelected()) {
+            dialog.txtBranchName.requestFocusInWindow();
+        }
         updateDialog();
     }
 }
