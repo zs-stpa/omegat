@@ -1,7 +1,7 @@
 > [!CAUTION]
 > **Unofficial, experimental, untested build — use entirely at your own risk.**
 >
-> This is a private, automatically merged snapshot of several dozen open OmegaT pull requests on top of upstream master. It is **not** an official OmegaT release and is in no way endorsed by or affiliated with the OmegaT project.
+> This is a private, automatically merged snapshot of several dozen open OmegaT merge requests on top of the master branch of the OmegaT repository on SourceForge. It is **not** an official OmegaT release and is in no way endorsed by or affiliated with the OmegaT project.
 >
 > - **No warranty, no liability** — nothing beyond what the GPL already states (GPLv3 §§ 15–16: the program is provided "as is", the entire risk as to quality and performance is with you). The publisher accepts no responsibility for any damage whatsoever.
 > - The feature combinations in this build exist **nowhere else** and are **untested**. Bad things can happen to production data, including team projects. **Back up your projects and configuration BEFORE running this build** — a backup now beats tears later.
