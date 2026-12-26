@@ -47,6 +47,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 import javax.swing.JEditorPane;
 import javax.swing.JPopupMenu;
@@ -323,6 +324,13 @@ public class EditorTextArea3 extends JEditorPane {
         sourceLocale = getLocale();
         targetLocale = getLocale();
 
+        // A caret move away from a converted letter ends the chance to
+        // restore it with a second x.
+        addCaretListener(e -> {
+            if (esperantoConvertedAt >= 0 && e.getDot() != esperantoConvertedAt + 1) {
+                esperantoConvertedAt = -1;
+            }
+        });
         addCaretListener(e -> {
             try {
                 // Detection of target string locale.
@@ -536,6 +544,71 @@ public class EditorTextArea3 extends JEditorPane {
     }
 
     /**
+     * Offset of the last character converted by the Esperanto x method, or -1.
+     * A second x right behind it restores the plain letter and the x.
+     */
+    private int esperantoConvertedAt = -1;
+
+    /**
+     * Apply the Esperanto x method to a typed key: cx gives ĉ, and cxx gives
+     * cx again. Only acts on a plain x typed in the active translation with
+     * no selection.
+     *
+     * @return true if the key was consumed
+     */
+    boolean applyEsperantoXInput(KeyEvent e) {
+        char typed = e.getKeyChar();
+        int caret = getCaretPosition();
+        int convertedAt = esperantoConvertedAt;
+        esperantoConvertedAt = -1;
+        if (!EsperantoXInput.isTrigger(typed) || (e.getModifiersEx() & ~KeyEvent.SHIFT_DOWN_MASK) != 0
+                || getSelectionStart() != getSelectionEnd() || !EsperantoXInput.isActive()) {
+            return false;
+        }
+        Document3 doc = getOmDocument();
+        if (doc == null || !doc.isEditMode() || caret <= doc.getTranslationStart()
+                || caret > doc.getTranslationEnd()) {
+            return false;
+        }
+        String before = doc.extractTranslation();
+        char previous;
+        try {
+            previous = doc.getText(caret - 1, 1).charAt(0);
+        } catch (BadLocationException ex) {
+            return false;
+        }
+        String replacement = convertedAt == caret - 1 ? EsperantoXInput.restore(previous, typed) : null;
+        if (replacement == null) {
+            replacement = EsperantoXInput.accent(previous);
+        }
+        try {
+            // Even with tag editing allowed, an x behind a tag such as %s
+            // must not turn the tag into %ŝ.
+            if (replacement == null || DocumentFilter3.touchesProtectedPart(doc, caret - 1, 1)) {
+                return false;
+            }
+        } catch (BadLocationException ex) {
+            return false;
+        }
+        String change = replacement;
+        undoManager.runAsOneEdit(caret - doc.getTranslationStart(), () -> {
+            select(caret - 1, caret);
+            replaceSelection(change);
+        });
+        if (Objects.equals(before, doc.extractTranslation())) {
+            // The document filter refused the change, e.g. for the last
+            // character of a protected tag: type the x as usual.
+            setCaretPosition(caret);
+            return false;
+        }
+        if (change.length() == 1) {
+            esperantoConvertedAt = caret - 1;
+        }
+        e.consume();
+        return true;
+    }
+
+    /**
      * Redefine some keys behavior. We can't use key listeners, because we have
      * to make something AFTER standard keys processing.
      */
@@ -548,7 +621,9 @@ public class EditorTextArea3 extends JEditorPane {
             return;
         } else if (keyEvent == KeyEvent.KEY_TYPED) {
             // key typed
-            super.processKeyEvent(e);
+            if (!applyEsperantoXInput(e)) {
+                super.processKeyEvent(e);
+            }
             return;
         }
 

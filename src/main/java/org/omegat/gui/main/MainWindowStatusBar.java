@@ -51,6 +51,9 @@ public class MainWindowStatusBar extends JPanel {
     final JLabel progressLabel = new JLabel();
     final JLabel lengthLabel = new JLabel();
     final JLabel lockInsertLabel = new JLabel();
+    final JLabel esperantoLabel = new JLabel();
+    /** Border of the Esperanto label while the x method is inactive. */
+    final Border esperantoBorder = UIManager.getBorder("OmegaTStatusArea.border");
 
     public MainWindowStatusBar() {
         super();
@@ -60,6 +63,9 @@ public class MainWindowStatusBar extends JPanel {
         progressLabel.setName(STATUS_PROGRESS_LABEL_NAME);
         lengthLabel.setName(LENGTH_LABEL_NAME);
         lockInsertLabel.setName(LOCK_INSERT_LABEL_NAME);
+        esperantoLabel.setName(ESPERANTO_LABEL_NAME);
+        esperantoLabel.setBorder(esperantoBorder);
+        esperantoLabel.setFocusable(false);
 
         // Derive small label point size relative to default size; don't
         // hard-code a point size because it will be wrong for e.g. HiDPI
@@ -79,6 +85,7 @@ public class MainWindowStatusBar extends JPanel {
         lengthLabel.setFocusable(false);
 
         JPanel statusPanel2 = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        statusPanel2.add(esperantoLabel);
         statusPanel2.add(lockInsertLabel);
         statusPanel2.add(progressLabel);
         statusPanel2.add(lengthLabel);
@@ -135,4 +142,5 @@ public class MainWindowStatusBar extends JPanel {
     public static final String STATUS_PROGRESS_LABEL_NAME = "main_window_status_progress_label";
     public static final String LENGTH_LABEL_NAME = "main_window_status_length_label";
     public static final String LOCK_INSERT_LABEL_NAME = "main_window_status_lock_insert_label";
+    public static final String ESPERANTO_LABEL_NAME = "main_window_status_esperanto_label";
 }

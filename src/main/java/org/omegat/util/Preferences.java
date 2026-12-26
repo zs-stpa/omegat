@@ -572,6 +572,9 @@ public final class Preferences {
     /** status bar progress mode */
     public static final String SB_PROGRESS_MODE = "sb_progress_mode";
 
+    /** Esperanto x method in the editor: AUTO, ON or OFF */
+    public static final String EO_X_INPUT_MODE = "editor_eo_x_input_mode";
+
     /** Segment Properties Area preferences */
     public static final String SEGPROPS_INITIAL_MODE = "segment_properties_initial_mode";
     public static final String SEGPROPS_SHOW_RAW_KEYS = "segment_properties_show_raw_keys";
