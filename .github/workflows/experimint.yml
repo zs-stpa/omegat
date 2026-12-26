@@ -89,7 +89,14 @@ jobs:
       - name: package app
         run: ci/experimint/package-mac.sh . "${{ steps.build.outputs.stamp }}" "$APP_NAME"
       - name: release facts for the publisher
-        run: ci/experimint/release-body.sh . origin/master dist
+        # Base from SourceForge master itself: the fork's master is only a
+        # mirror and may lag behind, which puts upstream merges in the list.
+        env:
+          UPSTREAM_URL: https://git.code.sf.net/p/omegat/code
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet "$UPSTREAM_URL" master
+          ci/experimint/release-body.sh . FETCH_HEAD dist
       - uses: actions/upload-artifact@v7
         with:
           name: experimint-mac-arm
