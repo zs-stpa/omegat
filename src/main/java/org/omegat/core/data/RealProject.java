@@ -937,7 +937,7 @@ public class RealProject implements IProject {
                 } catch (IRemoteRepository2.NetworkException e) {
                     Log.logErrorRB("TEAM_NETWORK_ERROR",
                             e.getCause() == null ? e.getMessage() : e.getCause());
-                    setOfflineMode();
+                    setOfflineMode(e);
                 }
                 remoteRepositoryProvider.copyFilesFromReposToProject("");
 
@@ -1590,7 +1590,7 @@ public class RealProject implements IProject {
                         } catch (IRemoteRepository2.NetworkException ex) {
                             if (isOnlineMode) {
                                 Log.logErrorRB("TEAM_NETWORK_ERROR", ex.getLocalizedMessage());
-                                setOfflineMode();
+                                setOfflineMode(ex);
                             }
                         }
                         preparedStatus = PreparedStatus.NONE;
@@ -1616,7 +1616,7 @@ public class RealProject implements IProject {
         if (isOnlineMode) {
             Log.logErrorRB("TEAM_NETWORK_ERROR",
                     ex.getCause() == null ? ex.getLocalizedMessage() : ex.getCause());
-            setOfflineMode();
+            setOfflineMode(ex);
         }
     }
 
@@ -2589,6 +2589,16 @@ public class RealProject implements IProject {
         }
         isOnlineMode = false;
         preparedStatus = PreparedStatus.NONE;
+    }
+
+    private void setOfflineMode(IRemoteRepository2.NetworkException cause) {
+        if (cause instanceof IRemoteRepository2.BranchMissingException) {
+            // the repository already said why; not a connection problem
+            isOnlineMode = false;
+            preparedStatus = PreparedStatus.NONE;
+        } else {
+            setOfflineMode();
+        }
     }
 
     @Override

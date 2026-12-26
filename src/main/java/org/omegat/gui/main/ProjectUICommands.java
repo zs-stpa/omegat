@@ -240,7 +240,7 @@ public final class ProjectUICommands {
                     props.setRepositories(repos);
                 } else {
                     RepositoryDefinition remoteRepo = getRootRepositoryMapping(props.getRepositories());
-                    if (isRepositoryEquals(remoteRepo, repo)) {
+                    if (!isRepositoryEquals(remoteRepo, repo)) {
                         // when remote repository config is different with
                         // opening url, respect local one
                         setRootRepositoryMapping(props.getRepositories(), repo);

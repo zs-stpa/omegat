@@ -30,18 +30,24 @@ import java.awt.event.ActionListener;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
 import javax.swing.DefaultCellEditor;
 import javax.swing.JComboBox;
 import javax.swing.JTable;
 import javax.swing.table.AbstractTableModel;
+import javax.xml.namespace.QName;
 
 import org.jspecify.annotations.Nullable;
+import org.omegat.core.team2.impl.GITRemoteRepository2;
 import org.omegat.util.OStrings;
 import org.omegat.util.StringUtil;
 import org.omegat.util.gui.DelegatingComboBoxRenderer;
@@ -80,6 +86,11 @@ public class RepositoriesMappingController {
     private final TableColumnSizer repoSizer;
     private final TableColumnSizer mappingSizer;
 
+    // url, branch -> exists, or null when the remote cannot be asked
+    BiFunction<String, String, @Nullable Boolean> branchChecker = GITRemoteRepository2::remoteBranchExists;
+    private @Nullable String uncheckedBranchWarning;
+    private int failedBranchRow = -1;
+
 
     /** Create controller bound to an existing panel. */
     public RepositoriesMappingController(RepositoriesMappingPanel panel, List<RepositoryDefinition> input) {
@@ -106,6 +117,19 @@ public class RepositoriesMappingController {
 
     /** Generic OK logic usable from both dialog and embedded contexts. */
     public String onOk() {
+        String r = prepareOk();
+        if (r == null) {
+            r = checkBranches(pendingBranchChecks());
+        }
+        if (r != null) {
+            return r;
+        }
+        finishOk();
+        return null;
+    }
+
+    /** First step of OK: end editing and validate the tables, offline. */
+    public @Nullable String prepareOk() {
         // stop editing if any
         boolean doneEditing =
                 Stream.of(repositoriesMappingPanel.tableMapping, repositoriesMappingPanel.tableRepositories)
@@ -113,12 +137,94 @@ public class RepositoriesMappingController {
         if (!doneEditing) {
             return OStrings.getString("TF_ERROR");
         }
-        String r = isValid();
-        if (r != null) {
-            return r;
-        }
+        return isValid();
+    }
+
+    /** Last step of OK: take the table state as result. */
+    public void finishOk() {
         result = getData();
+    }
+
+    /** A new or changed git branch to ask the remote about. */
+    public static final class BranchCheck {
+        final int row;
+        final String url;
+        final String branch;
+
+        BranchCheck(int row, String url, String branch) {
+            this.row = row;
+            this.url = url;
+            this.branch = branch;
+        }
+    }
+
+    /** Snapshot of the branches OK has to check; empty when OK needs no network. */
+    public List<BranchCheck> pendingBranchChecks() {
+        List<BranchCheck> checks = new ArrayList<>();
+        for (int i = 0; i < listRepo.size(); i++) {
+            RowRepo r = listRepo.get(i);
+            if (needsBranchCheck(r)) {
+                checks.add(new BranchCheck(i, r.url, r.branch));
+            }
+        }
+        return checks;
+    }
+
+    /**
+     * Middle step of OK, network: ask the remote for each snapshot entry, so
+     * a typo is caught here instead of when the project opens. Works on the
+     * snapshot only, so it may run off the event thread.
+     *
+     * @return error message, or null; the row of a failed check is in failedBranchRow
+     */
+    public @Nullable String checkBranches(List<BranchCheck> checks) {
+        failedBranchRow = -1;
+        uncheckedBranchWarning = null;
+        List<String> unchecked = new ArrayList<>();
+        for (BranchCheck c : checks) {
+            Boolean exists = branchChecker.apply(c.url, c.branch);
+            if (Boolean.FALSE.equals(exists)) {
+                failedBranchRow = c.row;
+                return OStrings.getString("RMD_INVALID_BRANCH", c.branch, c.url);
+            }
+            if (exists == null) {
+                unchecked.add(OStrings.getString("RMD_UNCHECKED_BRANCH", c.branch, c.url));
+            }
+        }
+        uncheckedBranchWarning = unchecked.isEmpty() ? null : String.join("\n", unchecked);
         return null;
+    }
+
+    /** Lock or unlock the tables and their buttons while a check runs. */
+    public void setEditable(boolean editable) {
+        Stream.of(repositoriesMappingPanel.tableRepositories, repositoriesMappingPanel.tableMapping,
+                repositoriesMappingPanel.btnRepoAdd, repositoriesMappingPanel.btnRepoRemove,
+                repositoriesMappingPanel.btnMappingAdd, repositoriesMappingPanel.btnMappingRemove)
+                .forEach(c -> c.setEnabled(editable));
+        if (editable) {
+            updateState();
+        }
+    }
+
+    /** Put the keyboard focus on the branch cell of the last failed check. */
+    public void focusFailedBranch() {
+        if (failedBranchRow < 0) {
+            return;
+        }
+        JTable table = repositoriesMappingPanel.tableRepositories;
+        int viewRow = table.convertRowIndexToView(failedBranchRow);
+        table.changeSelection(viewRow, table.convertColumnIndexToView(2), false, false);
+        table.requestFocusInWindow();
+    }
+
+    private static boolean needsBranchCheck(RowRepo r) {
+        return r.type == RepoType.GIT && !StringUtil.isEmpty(r.branch)
+                && !(r.branch.equals(r.originalBranch) && Objects.equals(r.url, r.originalUrl));
+    }
+
+    /** Set by checkBranches() when a remote could not be asked. */
+    public @Nullable String getUncheckedBranchWarning() {
+        return uncheckedBranchWarning;
     }
 
     /** Generic Cancel logic. */
@@ -155,6 +261,8 @@ public class RepositoriesMappingController {
                     return r.type == null ? null : r.type.getLocalizedString();
                 case 1:
                     return r.url;
+                case 2:
+                    return r.branch;
                 }
                 return null;
             }
@@ -172,6 +280,9 @@ public class RepositoriesMappingController {
                     changeRepoUrl(old, r.url);
                     reinitRepoUrlDropdown();
                     break;
+                case 2:
+                    r.branch = StringUtil.isEmpty((String) aValue) ? null : ((String) aValue).trim();
+                    break;
                 }
                 if (repoSizer != null) {
                     repoSizer.reset();
@@ -186,12 +297,13 @@ public class RepositoriesMappingController {
 
             @Override
             public int getColumnCount() {
-                return 2;
+                return 3;
             }
 
             @Override
             public boolean isCellEditable(int rowIndex, int columnIndex) {
-                return true;
+                // only git knows branches
+                return columnIndex != 2 || listRepo.get(rowIndex).type == RepoType.GIT;
             }
 
             @Override
@@ -201,6 +313,8 @@ public class RepositoriesMappingController {
                     return OStrings.getString("RMD_TABLE_REPOSITORIES_TYPE");
                 case 1:
                     return OStrings.getString("RMD_TABLE_REPOSITORIES_URL");
+                case 2:
+                    return OStrings.getString("RMD_TABLE_REPOSITORIES_BRANCH");
                 }
                 return null;
             }
@@ -415,6 +529,10 @@ public class RepositoriesMappingController {
             RowRepo r = new RowRepo();
             r.type = RepoType.valueOf(rd.getType().toUpperCase(Locale.ENGLISH));
             r.url = rd.getUrl();
+            r.branch = rd.getBranch();
+            r.originalBranch = r.branch;
+            r.originalUrl = r.url;
+            r.otherAttributes.putAll(rd.getOtherAttributes());
             listRepo.add(r);
             for (RepositoryMapping rm : rd.getMapping()) {
                 RowMapping m = new RowMapping();
@@ -434,6 +552,8 @@ public class RepositoriesMappingController {
             RepositoryDefinition rd = new RepositoryDefinition();
             rd.setType(r.type.name().toLowerCase(Locale.ENGLISH));
             rd.setUrl(r.url);
+            rd.setBranch(r.type == RepoType.GIT && !StringUtil.isEmpty(r.branch) ? r.branch : null);
+            rd.getOtherAttributes().putAll(r.otherAttributes);
             result.add(rd);
             for (RowMapping m : listMapping) {
                 if (r.url.equals(m.repoUrl)) {
@@ -470,6 +590,11 @@ public class RepositoriesMappingController {
     static class RowRepo {
         public RepoType type;
         public String url;
+        public @Nullable String branch;
+        public @Nullable String originalBranch;
+        public @Nullable String originalUrl;
+        // kept as read, e.g. gitUsername; the table does not show them
+        public final Map<QName, String> otherAttributes = new HashMap<>();
     }
 
     static class RowMapping {
