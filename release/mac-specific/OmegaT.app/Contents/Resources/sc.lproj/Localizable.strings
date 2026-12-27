@@ -1,0 +1,7 @@
+"JRELoadError" = "Non si podet carrigare s'ambiente de esecutzione de Java.";
+"JRExLoadError" = "Non si podet carrigare unu ambiente de esecutzione de Java %d.";
+"JRExLoadFullError" = "Custa aplicatzione rechedet chi Java %d o una versione prus noa siat installada in s'elaboradore tuo. Iscàrriga e installa s'ùrtima versione de Java dae www.java.com e torra a proare.";
+"JDKxLoadFullError" = "Custa aplicatzione rechedet chi unu Java %d JDK o una versione prus noa siat installadu in s'elaboradore tuo. Iscàrriga e installa s'ùrtimu Java JDK dae Oracle.com e torra a proare.";
+"MainClassNameRequired" = "Su nòmine de sa classe printzipale est rechertu.";
+"JavaDirectoryNotFound" = "Non si podet elencare su cuntenutu de sa cartella de Java.";
+"BundlePathContainsColon" = "Non si podet aviare dae una cartella chi in su nòmine tenet \"/\".";

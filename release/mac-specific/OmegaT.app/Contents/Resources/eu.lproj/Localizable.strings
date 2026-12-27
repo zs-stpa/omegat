@@ -1,0 +1,7 @@
+"JRELoadError" = "Ezin da Java exekuzio-ingurunea kargatu.";
+"JRExLoadError" = "Ezin da Java %d exekuzio-ingurunea kargatu.";
+"JRExLoadFullError" = "Aplikazio honek Java %d edo berriagoa instalatuta egotea eskatzen du zure ordenagailuan. Deskargatu eta instalatu Javaren azken bertsioa www.java.com gunetik eta saiatu berriro.";
+"JDKxLoadFullError" = "Aplikazio honek Java %d JDK edo berriagoa instalatuta egotea eskatzen du zure ordenagailuan. Deskargatu eta instalatu Java JDKren azken bertsioa Oracle.com gunetik eta saiatu berriro.";
+"MainClassNameRequired" = "Klase nagusiaren izena behar da.";
+"JavaDirectoryNotFound" = "Ezin dira Java karpetaren edukiak zerrendatu.";
+"BundlePathContainsColon" = "Ezin da abiarazi izenean \"/\" duen karpeta batetik.";

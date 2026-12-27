@@ -1,0 +1,7 @@
+"JRELoadError" = "Ne eblas ŝargi Java-rultempan medion.";
+"JRExLoadError" = "Ne eblas ŝargi Java-rultempan medion de versio %d.";
+"JRExLoadFullError" = "Ĉi tiu aplikaĵo bezonas, ke Java %d aŭ pli nova estu instalita en via komputilo. Bonvolu elŝuti kaj instali la plej novan version de Java de www.java.com kaj reprovi.";
+"JDKxLoadFullError" = "Ĉi tiu aplikaĵo bezonas, ke Java-JDK %d aŭ pli nova estu instalita en via komputilo. Bonvolu elŝuti kaj instali la plej novan Java-JDK de Oracle.com kaj reprovi.";
+"MainClassNameRequired" = "Nomo de la ĉefa klaso estas bezonata.";
+"JavaDirectoryNotFound" = "Ne eblas listigi la enhavon de la Java-dosierujo.";
+"BundlePathContainsColon" = "Ne eblas lanĉi el dosierujo, kies nomo enhavas \"/\".";

@@ -1,0 +1,7 @@
+"JRELoadError" = "تعذّر تحميل بيئة تشغيل Java.";
+"JRExLoadError" = "تعذّر تحميل بيئة تشغيل Java %d.";
+"JRExLoadFullError" = "يتطلب هذا التطبيق تثبيت Java %d أو أحدث على حاسوبك. يُرجى تنزيل أحدث إصدار من Java من www.java.com وتثبيته ثم المحاولة مرة أخرى.";
+"JDKxLoadFullError" = "يتطلب هذا التطبيق تثبيت Java %d JDK أو أحدث على حاسوبك. يُرجى تنزيل أحدث إصدار من Java JDK من Oracle.com وتثبيته ثم المحاولة مرة أخرى.";
+"MainClassNameRequired" = "اسم الفئة الرئيسية مطلوب.";
+"JavaDirectoryNotFound" = "تعذّر سرد محتويات مجلد Java.";
+"BundlePathContainsColon" = "لا يمكن التشغيل من مجلد يحتوي اسمه على \"/\".";

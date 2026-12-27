@@ -1,0 +1,7 @@
+"JRELoadError" = "Java işleýiş gurşawyny ýükläp bolanok.";
+"JRExLoadError" = "Java %d işleýiş gurşawyny ýükläp bolanok.";
+"JRExLoadFullError" = "Bu programma kompýuteriňizde Java %d ýa-da täzesiniň gurnalmagyny talap edýär. Javanyň iň täze wersiýasyny www.java.com saýtyndan ýükläp gurnaň we täzeden synanyşyň.";
+"JDKxLoadFullError" = "Bu programma kompýuteriňizde Java %d JDK ýa-da täzesiniň gurnalmagyny talap edýär. Iň täze Java JDK-ny Oracle.com saýtyndan ýükläp gurnaň we täzeden synanyşyň.";
+"MainClassNameRequired" = "Esasy synpyň ady gerek.";
+"JavaDirectoryNotFound" = "Java bukjasynyň mazmunyny sanap bolanok.";
+"BundlePathContainsColon" = "Adynda \"/\" bolan bukjadan işledip bolanok.";

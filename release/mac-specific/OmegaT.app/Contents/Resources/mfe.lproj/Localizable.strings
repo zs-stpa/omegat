@@ -1,0 +1,7 @@
+"JRELoadError" = "Pa kapav sarz Java Runtime Environment.";
+"JRExLoadError" = "Pa kapav sarz enn Java %d Runtime Environment.";
+"JRExLoadFullError" = "Sa aplikasion-la bizin ki Java %d ouswa enn version pli resan instale lor ou lordinater. Silvouple telesarz ek instal dernie version Java lor www.java.com ek esey ankor.";
+"JDKxLoadFullError" = "Sa aplikasion-la bizin ki enn Java %d JDK ouswa enn version pli resan instale lor ou lordinater. Silvouple telesarz ek instal dernie Java JDK lor Oracle.com ek esey ankor.";
+"MainClassNameRequired" = "Bizin nom klas prinsipal.";
+"JavaDirectoryNotFound" = "Pa kapav lis seki ena dan dosie Java.";
+"BundlePathContainsColon" = "Pa kapav lans depi enn dosie ki ena enn \"/\" dan so nom.";
