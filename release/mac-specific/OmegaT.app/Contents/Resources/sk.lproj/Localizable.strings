@@ -1,0 +1,7 @@
+"JRELoadError" = "Nie je možné načítať prostredie Java Runtime Environment.";
+"JRExLoadError" = "Nie je možné načítať prostredie Java %d Runtime Environment.";
+"JRExLoadFullError" = "Táto aplikácia vyžaduje, aby bola v počítači nainštalovaná Java %d alebo novšia. Stiahnite si a nainštalujte najnovšiu verziu Javy zo stránky www.java.com a skúste to znova.";
+"JDKxLoadFullError" = "Táto aplikácia vyžaduje, aby bol v počítači nainštalovaný Java %d JDK alebo novší. Stiahnite si a nainštalujte najnovší Java JDK zo stránky Oracle.com a skúste to znova.";
+"MainClassNameRequired" = "Vyžaduje sa názov hlavnej triedy.";
+"JavaDirectoryNotFound" = "Nie je možné vypísať obsah priečinka Java.";
+"BundlePathContainsColon" = "Nie je možné spustiť z priečinka, ktorého názov obsahuje \"/\".";

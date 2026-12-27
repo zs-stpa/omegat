@@ -1,0 +1,7 @@
+"JRELoadError" = "Methu llwytho Amgylchedd Amser Rhedeg Java.";
+"JRExLoadError" = "Methu llwytho Amgylchedd Amser Rhedeg Java %d.";
+"JRExLoadFullError" = "Mae'r rhaglen hon angen i Java %d neu ddiweddarach fod wedi'i osod ar eich cyfrifiadur. Llwythwch i lawr a gosodwch y fersiwn ddiweddaraf o Java o www.java.com a rhoi cynnig arall arni.";
+"JDKxLoadFullError" = "Mae'r rhaglen hon angen i Java %d JDK neu ddiweddarach fod wedi'i osod ar eich cyfrifiadur. Llwythwch i lawr a gosodwch y Java JDK diweddaraf o Oracle.com a rhoi cynnig arall arni.";
+"MainClassNameRequired" = "Mae angen enw'r prif ddosbarth.";
+"JavaDirectoryNotFound" = "Methu rhestru cynnwys ffolder Java.";
+"BundlePathContainsColon" = "Methu cychwyn o ffolder sydd â \"/\" yn ei enw.";

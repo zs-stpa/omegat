@@ -1,0 +1,7 @@
+"JRELoadError" = "Nie można załadować środowiska uruchomieniowego Java.";
+"JRExLoadError" = "Nie można załadować środowiska uruchomieniowego Java %d.";
+"JRExLoadFullError" = "Ta aplikacja wymaga, aby na komputerze była zainstalowana Java %d lub nowsza. Pobierz i zainstaluj najnowszą wersję Javy ze strony www.java.com i spróbuj ponownie.";
+"JDKxLoadFullError" = "Ta aplikacja wymaga, aby na komputerze był zainstalowany Java %d JDK lub nowszy. Pobierz i zainstaluj najnowszy Java JDK ze strony Oracle.com i spróbuj ponownie.";
+"MainClassNameRequired" = "Wymagana jest nazwa klasy głównej.";
+"JavaDirectoryNotFound" = "Nie można wyświetlić zawartości katalogu Java.";
+"BundlePathContainsColon" = "Nie można uruchomić z folderu, którego nazwa zawiera \"/\".";

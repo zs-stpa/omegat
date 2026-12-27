@@ -1,0 +1,7 @@
+"JRELoadError" = "Nije moguće učitati Java Runtime Environment.";
+"JRExLoadError" = "Nije moguće učitati Java %d Runtime Environment.";
+"JRExLoadFullError" = "Ova aplikacija zahtijeva da na računalu bude instalirana Java %d ili novija. Preuzmite i instalirajte najnoviju verziju Jave s www.java.com i pokušajte ponovno.";
+"JDKxLoadFullError" = "Ova aplikacija zahtijeva da na računalu bude instaliran Java %d JDK ili noviji. Preuzmite i instalirajte najnoviji Java JDK s Oracle.com i pokušajte ponovno.";
+"MainClassNameRequired" = "Potreban je naziv glavne klase.";
+"JavaDirectoryNotFound" = "Nije moguće ispisati sadržaj mape Java.";
+"BundlePathContainsColon" = "Nije moguće pokrenuti iz mape čiji naziv sadrži \"/\".";

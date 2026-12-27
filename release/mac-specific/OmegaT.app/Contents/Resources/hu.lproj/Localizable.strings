@@ -1,0 +1,7 @@
+"JRELoadError" = "Nem sikerült betölteni a Java futtatókörnyezetet.";
+"JRExLoadError" = "Nem sikerült betölteni a Java %d futtatókörnyezetet.";
+"JRExLoadFullError" = "Az alkalmazás futtatásához Java %d vagy újabb verzió szükséges a számítógépen. Töltse le és telepítse a Java legújabb verzióját a www.java.com oldalról, majd próbálja újra.";
+"JDKxLoadFullError" = "Az alkalmazás futtatásához Java %d JDK vagy újabb szükséges a számítógépen. Töltse le és telepítse a legújabb Java JDK-t az Oracle.com oldalról, majd próbálja újra.";
+"MainClassNameRequired" = "A főosztály nevének megadása kötelező.";
+"JavaDirectoryNotFound" = "Nem sikerült kilistázni a Java-mappa tartalmát.";
+"BundlePathContainsColon" = "Nem indítható olyan mappából, amelynek nevében \"/\" szerepel.";

@@ -1,0 +1,7 @@
+"JRELoadError" = "無法載入 Java 執行環境。";
+"JRExLoadError" = "無法載入 Java %d 執行環境。";
+"JRExLoadFullError" = "此應用程式需要電腦上安裝 Java %d 或更新版本。請從 www.java.com 下載並安裝最新版 Java，然後再試一次。";
+"JDKxLoadFullError" = "此應用程式需要電腦上安裝 Java %d JDK 或更新版本。請從 Oracle.com 下載並安裝最新版 Java JDK，然後再試一次。";
+"MainClassNameRequired" = "必須提供主類別名稱。";
+"JavaDirectoryNotFound" = "無法列出 Java 目錄的內容。";
+"BundlePathContainsColon" = "無法從名稱中含有「/」的資料夾啟動。";

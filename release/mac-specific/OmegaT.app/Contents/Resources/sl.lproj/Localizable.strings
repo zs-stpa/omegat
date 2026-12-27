@@ -1,0 +1,7 @@
+"JRELoadError" = "Okolja Java Runtime Environment ni mogoče naložiti.";
+"JRExLoadError" = "Okolja Java %d Runtime Environment ni mogoče naložiti.";
+"JRExLoadFullError" = "Ta aplikacija zahteva, da je v računalniku nameščena Java %d ali novejša. Prenesite in namestite najnovejšo različico Jave s spletnega mesta www.java.com in poskusite znova.";
+"JDKxLoadFullError" = "Ta aplikacija zahteva, da je v računalniku nameščen Java %d JDK ali novejši. Prenesite in namestite najnovejši Java JDK s spletnega mesta Oracle.com in poskusite znova.";
+"MainClassNameRequired" = "Ime glavnega razreda je obvezno.";
+"JavaDirectoryNotFound" = "Vsebine mape Java ni mogoče izpisati.";
+"BundlePathContainsColon" = "Zagon iz mape, katere ime vsebuje \"/\", ni mogoč.";
