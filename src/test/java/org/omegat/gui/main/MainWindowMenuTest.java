@@ -47,6 +47,7 @@ import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 
 import org.junit.Test;
+import org.omegat.gui.editor.EsperantoXInput;
 import org.omegat.util.CommonVerifications;
 import org.openide.awt.Mnemonics;
 
@@ -139,6 +140,27 @@ public class MainWindowMenuTest extends TestCore {
                 }
             }
         });
+    }
+
+    @Test
+    public void esperantoMenuFollowsTheMode() {
+        TestMainMenu testMenu = new TestMainMenu();
+        testMenu.initComponents();
+        JMenu autoComplete = testMenu.optionsAutoCompleteMenu;
+        assertEquals("last entry of the auto-completion menu", testMenu.optionsEsperantoMenu,
+                autoComplete.getItem(autoComplete.getItemCount() - 1));
+        for (EsperantoXInput.Mode mode : EsperantoXInput.Mode.values()) {
+            EsperantoXInput.setMode(mode);
+            testMenu.updateEsperantoMenu();
+            assertEquals(mode == EsperantoXInput.Mode.AUTO,
+                    testMenu.optionsEsperantoAutoRadioButtonMenuItem.isSelected());
+            assertEquals(mode == EsperantoXInput.Mode.ON,
+                    testMenu.optionsEsperantoOnRadioButtonMenuItem.isSelected());
+            assertEquals(mode == EsperantoXInput.Mode.OFF,
+                    testMenu.optionsEsperantoOffRadioButtonMenuItem.isSelected());
+            assertEquals(mode == EsperantoXInput.Mode.HIDDEN,
+                    testMenu.optionsEsperantoHiddenRadioButtonMenuItem.isSelected());
+        }
     }
 
     @Test

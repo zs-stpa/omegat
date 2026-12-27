@@ -73,6 +73,7 @@ import org.omegat.core.data.IProject;
 import org.omegat.core.data.ProjectProperties;
 import org.omegat.core.events.IApplicationEventListener;
 import org.omegat.gui.editor.EditorSettings;
+import org.omegat.gui.editor.EsperantoXInput;
 import org.omegat.gui.shortcuts.PropertiesShortcuts;
 import org.omegat.util.Log;
 import org.omegat.util.OStrings;
@@ -84,6 +85,7 @@ import org.omegat.util.StringUtil;
 import org.omegat.util.gui.MenuExtender;
 import org.omegat.util.gui.OSXIntegration;
 import org.omegat.util.gui.Styles;
+import org.omegat.util.gui.UIThreadsUtil;
 
 /**
  * Base class for create main menu and handle main menu events.
@@ -471,6 +473,17 @@ public abstract class BaseMainWindowMenu implements ActionListener, MenuListener
         optionsDictionaryFuzzyMatchingCheckBoxMenuItem = createCheckboxMenuItem(
                 "TF_OPTIONSMENU_DICTIONARY_FUZZY");
 
+        optionsEsperantoMenu = createMenu("MW_OPTIONSMENU_EO_X_INPUT", OPTIONS_EO_X_INPUT_SUBMENU);
+        ButtonGroup optionsEsperantoMenuBG = new ButtonGroup();
+        optionsEsperantoAutoRadioButtonMenuItem = createRadioButtonMenuItem("MW_OPTIONSMENU_EO_X_INPUT_AUTO",
+                optionsEsperantoMenuBG);
+        optionsEsperantoOnRadioButtonMenuItem = createRadioButtonMenuItem("MW_OPTIONSMENU_EO_X_INPUT_ON",
+                optionsEsperantoMenuBG);
+        optionsEsperantoOffRadioButtonMenuItem = createRadioButtonMenuItem("MW_OPTIONSMENU_EO_X_INPUT_OFF",
+                optionsEsperantoMenuBG);
+        optionsEsperantoHiddenRadioButtonMenuItem = createRadioButtonMenuItem(
+                "MW_OPTIONSMENU_EO_X_INPUT_HIDDEN", optionsEsperantoMenuBG);
+
         optionsAutoCompleteMenu = createMenu("MW_OPTIONSMENU_AUTOCOMPLETE", OPTIONS_AUTOCOMPLETE_SUBMENU);
         // add any autocomplete view configuration menu items below
         optionsAutoCompleteShowAutomaticallyItem = createCheckboxMenuItem(
@@ -690,6 +703,13 @@ public abstract class BaseMainWindowMenu implements ActionListener, MenuListener
         optionsAutoCompleteMenu.add(optionsAutoCompleteShowAutomaticallyItem);
         optionsAutoCompleteMenu.add(optionsAutoCompleteHistoryCompletionMenuItem);
         optionsAutoCompleteMenu.add(optionsAutoCompleteHistoryPredictionMenuItem);
+        // typing help: the Esperanto x method ends the auto-completion menu
+        optionsAutoCompleteMenu.addSeparator();
+        optionsAutoCompleteMenu.add(optionsEsperantoMenu);
+        optionsEsperantoMenu.add(optionsEsperantoAutoRadioButtonMenuItem);
+        optionsEsperantoMenu.add(optionsEsperantoOnRadioButtonMenuItem);
+        optionsEsperantoMenu.add(optionsEsperantoOffRadioButtonMenuItem);
+        optionsEsperantoMenu.add(optionsEsperantoHiddenRadioButtonMenuItem);
         optionsMenu.addSeparator();
         optionsMenu.add(optionsSetupFileFiltersMenuItem);
         optionsMenu.add(optionsSentsegMenuItem);
@@ -1013,8 +1033,19 @@ public abstract class BaseMainWindowMenu implements ActionListener, MenuListener
         }
     }
 
+    /** Shows the mode of the Esperanto x method in its menu. */
+    void updateEsperantoMenu() {
+        EsperantoXInput.Mode mode = EsperantoXInput.getMode();
+        optionsEsperantoAutoRadioButtonMenuItem.setSelected(mode == EsperantoXInput.Mode.AUTO);
+        optionsEsperantoOnRadioButtonMenuItem.setSelected(mode == EsperantoXInput.Mode.ON);
+        optionsEsperantoOffRadioButtonMenuItem.setSelected(mode == EsperantoXInput.Mode.OFF);
+        optionsEsperantoHiddenRadioButtonMenuItem.setSelected(mode == EsperantoXInput.Mode.HIDDEN);
+    }
+
     /** Updates menu checkboxes from preferences on start */
     protected void updateCheckboxesOnStart() {
+        updateEsperantoMenu();
+        EsperantoXInput.addModeListener(() -> UIThreadsUtil.executeInSwingThread(this::updateEsperantoMenu));
         viewMarkTranslatedSegmentsCheckBoxMenuItem
                 .setSelected(Core.getEditor().getSettings().isMarkTranslated());
         viewMarkUntranslatedSegmentsCheckBoxMenuItem
@@ -1238,6 +1269,11 @@ public abstract class BaseMainWindowMenu implements ActionListener, MenuListener
     JMenu optionsDictionaryMenu;
     JMenuItem optionsDictionaryFuzzyMatchingCheckBoxMenuItem;
     JMenu optionsAutoCompleteMenu;
+    JMenu optionsEsperantoMenu;
+    JRadioButtonMenuItem optionsEsperantoAutoRadioButtonMenuItem;
+    JRadioButtonMenuItem optionsEsperantoOnRadioButtonMenuItem;
+    JRadioButtonMenuItem optionsEsperantoOffRadioButtonMenuItem;
+    JRadioButtonMenuItem optionsEsperantoHiddenRadioButtonMenuItem;
     JMenuItem optionsAutoCompleteShowAutomaticallyItem;
     JMenuItem optionsAutoCompleteHistoryCompletionMenuItem;
     JMenuItem optionsAutoCompleteHistoryPredictionMenuItem;
@@ -1326,5 +1362,6 @@ public abstract class BaseMainWindowMenu implements ActionListener, MenuListener
     public static final String OPTIONS_DICTIONARY_SUBMENU = "options_dictionary_submenu";
     public static final String OPTIONS_GLOSSARY_SUBMENU = "options_glossary_submenu";
     public static final String OPTIONS_AUTOCOMPLETE_SUBMENU = "options_autocomplete_submenu";
+    public static final String OPTIONS_EO_X_INPUT_SUBMENU = "options_eo_x_input_submenu";
     public static final String HELP_ABOUT_MENUITEM = "help_about_menuitem";
 }
