@@ -195,23 +195,32 @@ public class GITRemoteRepository2 implements IRemoteRepository2 {
                 c.setDirectory(localDirectory);
                 c.setTimeout(TIMEOUT);
                 c.setDepth(CLONE_DEPTH);
+                CloneProgressMonitor progress = new CloneProgressMonitor(repositoryURL);
+                c.setProgressMonitor(progress);
                 try {
-                    c.call();
-                } catch (InvalidRemoteException e) {
-                    FileUtil.deleteDirectory(localDirectory.toPath());
-                    Throwable cause = e.getCause();
-                    if (cause instanceof org.eclipse.jgit.errors.NoRemoteRepositoryException) {
-                        BadRepositoryException bre = new BadRepositoryException(cause.getLocalizedMessage());
-                        bre.initCause(e);
-                        throw bre;
+                    try {
+                        c.call();
+                    } catch (InvalidRemoteException e) {
+                        FileUtil.deleteDirectory(localDirectory.toPath());
+                        Throwable cause = e.getCause();
+                        if (cause instanceof org.eclipse.jgit.errors.NoRemoteRepositoryException) {
+                            BadRepositoryException bre = new BadRepositoryException(cause.getLocalizedMessage());
+                            bre.initCause(e);
+                            throw bre;
+                        }
+                        throw e;
                     }
+                    repository = Git.open(localDirectory).getRepository();
+                    try (Git git = new Git(repository)) {
+                        git.submoduleInit().call();
+                        git.submoduleUpdate().setTimeout(TIMEOUT).setProgressMonitor(progress).call();
+                    }
+                } catch (Exception e) {
+                    // no frozen percentage next to the error
+                    progress.clear();
                     throw e;
                 }
-                repository = Git.open(localDirectory).getRepository();
-                try (Git git = new Git(repository)) {
-                    git.submoduleInit().call();
-                    git.submoduleUpdate().setTimeout(TIMEOUT).call();
-                }
+                progress.finish();
                 configRepo();
                 logger.atInfo().setMessageRB("GIT_FINISH").addArgument("clone")
                         .log();
