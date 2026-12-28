@@ -8,5 +8,4 @@
 > - The packages contain the code of every integrated branch; before publishing only their names and sizes are checked, not their content.
 > - Report problems **on this fork**, not to the OmegaT project: upstream cannot reproduce this build.
 > - macOS will warn about an unidentified developer: the app is ad-hoc signed, not notarized. Right-click the app → Open on first launch.
-> - macOS app language: this build has its own app identity (`org.omegat.OmegaT.experimint`), so a language chosen for regular OmegaT does not apply. Set it separately under System Settings → General → Language & Region → Applications.
 > - Windows and Linux builds are unsigned portable archives, no installers: unpack and start `OmegaT.exe` or `./OmegaT`. Windows SmartScreen will warn on first launch.
