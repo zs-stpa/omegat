@@ -4,4 +4,4 @@
 "JDKxLoadFullError" = "Esta aplicação requer que um Java %d JDK ou posterior esteja instalado no seu computador. Por favor, transfira e instale o último Java JDK a partir de Oracle.com e tente novamente";
 "MainClassNameRequired" = "O nome da classe principal é obrigatório";
 "JavaDirectoryNotFound" = "Impossível enumerar o conteúdo da pasta Java";
-"BundlePathContainsColon" = "Não pode ser iniciado a partir de uma pasta que contenha uma {\i1}"/\i} no seu nome";
+"BundlePathContainsColon" = "Não pode ser iniciado a partir de uma pasta que contenha uma \"/\" no seu nome";

@@ -1,0 +1,7 @@
+"JRELoadError" = "Nuk mund të ngarkohet mjedisi i ekzekutimit Java.";
+"JRExLoadError" = "Nuk mund të ngarkohet mjedisi i ekzekutimit Java %d.";
+"JRExLoadFullError" = "Ky aplikacion kërkon që në kompjuterin tuaj të jetë i instaluar Java %d ose më i ri. Shkarkoni dhe instaloni versionin më të ri të Java nga www.java.com dhe provoni përsëri.";
+"JDKxLoadFullError" = "Ky aplikacion kërkon që në kompjuterin tuaj të jetë i instaluar Java %d JDK ose më i ri. Shkarkoni dhe instaloni Java JDK më të ri nga Oracle.com dhe provoni përsëri.";
+"MainClassNameRequired" = "Kërkohet emri i klasës kryesore.";
+"JavaDirectoryNotFound" = "Nuk mund të listohet përmbajtja e dosjes Java.";
+"BundlePathContainsColon" = "Nuk mund të niset nga një dosje që përmban \"/\" në emër.";

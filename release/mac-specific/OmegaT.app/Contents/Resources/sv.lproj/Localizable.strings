@@ -1,0 +1,7 @@
+"JRELoadError" = "Det går inte att läsa in Java Runtime Environment.";
+"JRExLoadError" = "Det går inte att läsa in Java %d Runtime Environment.";
+"JRExLoadFullError" = "Programmet kräver att Java %d eller senare är installerat på datorn. Ladda ner och installera den senaste versionen av Java från www.java.com och försök igen.";
+"JDKxLoadFullError" = "Programmet kräver att Java %d JDK eller senare är installerat på datorn. Ladda ner och installera den senaste Java JDK från Oracle.com och försök igen.";
+"MainClassNameRequired" = "Namnet på huvudklassen krävs.";
+"JavaDirectoryNotFound" = "Det går inte att lista innehållet i Java-mappen.";
+"BundlePathContainsColon" = "Det går inte att starta från en mapp vars namn innehåller \"/\".";

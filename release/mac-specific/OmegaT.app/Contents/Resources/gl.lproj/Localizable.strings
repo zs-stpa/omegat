@@ -1,0 +1,7 @@
+"JRELoadError" = "Non se pode cargar o contorno de execución de Java.";
+"JRExLoadError" = "Non se pode cargar un contorno de execución de Java %d.";
+"JRExLoadFullError" = "Esta aplicación require que Java %d ou posterior estea instalado no computador. Descargue e instale a versión máis recente de Java desde www.java.com e ténteo de novo.";
+"JDKxLoadFullError" = "Esta aplicación require que un Java %d JDK ou posterior estea instalado no computador. Descargue e instale o Java JDK máis recente desde Oracle.com e ténteo de novo.";
+"MainClassNameRequired" = "Precísase o nome da clase principal.";
+"JavaDirectoryNotFound" = "Non se pode listar o contido do cartafol de Java.";
+"BundlePathContainsColon" = "Non se pode iniciar desde un cartafol que contén \"/\" no nome.";

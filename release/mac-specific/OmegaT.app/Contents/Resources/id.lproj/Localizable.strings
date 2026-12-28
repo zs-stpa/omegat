@@ -1,0 +1,7 @@
+"JRELoadError" = "Tidak dapat memuat Java Runtime Environment.";
+"JRExLoadError" = "Tidak dapat memuat Java %d Runtime Environment.";
+"JRExLoadFullError" = "Aplikasi ini memerlukan Java %d atau yang lebih baru terpasang di komputer Anda. Silakan unduh dan pasang versi Java terbaru dari www.java.com lalu coba lagi.";
+"JDKxLoadFullError" = "Aplikasi ini memerlukan Java %d JDK atau yang lebih baru terpasang di komputer Anda. Silakan unduh dan pasang Java JDK terbaru dari Oracle.com lalu coba lagi.";
+"MainClassNameRequired" = "Nama kelas utama diperlukan.";
+"JavaDirectoryNotFound" = "Tidak dapat menampilkan daftar isi direktori Java.";
+"BundlePathContainsColon" = "Tidak dapat dijalankan dari folder yang namanya mengandung \"/\".";
