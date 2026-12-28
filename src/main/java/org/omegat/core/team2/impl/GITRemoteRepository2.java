@@ -34,11 +34,15 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.StreamSupport;
 
 import javax.xml.namespace.QName;
 
 import org.apache.sshd.client.SshClient;
+import javax.swing.JOptionPane;
+
 import org.eclipse.jgit.api.CloneCommand;
 import org.eclipse.jgit.api.CommitCommand;
 import org.eclipse.jgit.api.Git;
@@ -77,16 +81,21 @@ import org.eclipse.jgit.treewalk.AbstractTreeIterator;
 import org.eclipse.jgit.treewalk.CanonicalTreeParser;
 import org.eclipse.jgit.treewalk.FileTreeIterator;
 import org.eclipse.jgit.util.FS;
+import org.jspecify.annotations.Nullable;
 import org.omegat.util.FileUtil;
 import tokyo.northside.jgit.signing.GpgSetup;
 import tokyo.northside.logging.ILogger;
 import tokyo.northside.logging.LoggerFactory;
 
+import org.omegat.core.Core;
+import org.omegat.gui.main.IMainWindow;
 import org.omegat.core.team2.IRemoteRepository2;
 import org.omegat.core.team2.ProjectTeamSettings;
 import org.omegat.core.team2.RemoteRepositoryFactory;
+import org.omegat.util.Log;
 import org.omegat.util.OStrings;
 import org.omegat.util.StringUtil;
+import org.omegat.util.gui.UIThreadsUtil;
 
 import gen.core.project.RepositoryDefinition;
 
@@ -112,6 +121,8 @@ public class GITRemoteRepository2 implements IRemoteRepository2 {
     String repositoryURL;
     String branch;
     Boolean trackBranch = false;
+    // cloned in this init, not yet switched: its branch is nobody's choice
+    boolean freshClone;
     File localDirectory;
 
     protected Repository repository;
@@ -135,6 +146,86 @@ public class GITRemoteRepository2 implements IRemoteRepository2 {
         installSshSessionFactory();
         GITCredentialsProvider.install();
         logger = LoggerFactory.getLogger(GITRemoteRepository2.class, OStrings.getResourceBundle());
+    }
+
+    /**
+     * The remote's default branch: from origin/HEAD, else asked once by
+     * ls-remote and kept as origin/HEAD; the given branch when unknown, e.g.
+     * offline.
+     */
+    private String remoteDefaultBranch(String unknown) {
+        String headRef = Constants.R_REMOTES + REMOTE + "/" + Constants.HEAD;
+        String prefix = Constants.R_REMOTES + REMOTE + "/";
+        try {
+            Ref local = repository.exactRef(headRef);
+            if (local != null && local.isSymbolic() && local.getTarget().getName().startsWith(prefix)) {
+                return local.getTarget().getName().substring(prefix.length());
+            }
+            Ref remote = Git.lsRemoteRepository().setRemote(repositoryURL).setTimeout(TIMEOUT).callAsMap()
+                    .get(Constants.HEAD);
+            if (remote != null && remote.isSymbolic()
+                    && remote.getTarget().getName().startsWith(Constants.R_HEADS)) {
+                String name = remote.getTarget().getName().substring(Constants.R_HEADS.length());
+                repository.updateRef(headRef).link(prefix + name);
+                return name;
+            }
+        } catch (GitAPIException | IOException e) {
+            Log.logWarningRB("GIT_BRANCH_CHECK_FAILED", maskCredentials(repositoryURL), e.getMessage());
+        }
+        return unknown;
+    }
+
+    // warnings already shown in this session, so that reopening or a second
+    // provider instance does not repeat the same dialog
+    private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
+
+    /** Information dialog with OK only; on the console just the log. */
+    private static void inform(String key, Object... params) {
+        if (!WARNED.add(key + Arrays.toString(params))) {
+            return;
+        }
+        Log.logInfoRB(key, params);
+        IMainWindow mw = Core.getMainWindow();
+        if (mw != null) {
+            String msg = OStrings.getString(key, params);
+            UIThreadsUtil.executeInSwingThread(() -> JOptionPane.showMessageDialog(mw.getApplicationFrame(), msg,
+                    OStrings.getString("GIT_BRANCH_DEFAULT_SWITCH_TITLE"), JOptionPane.INFORMATION_MESSAGE));
+        }
+    }
+
+    private static void warnOnce(String key, Object... params) {
+        if (!WARNED.add(key + Arrays.toString(params))) {
+            return;
+        }
+        Log.logWarningRB(key, params);
+        if (Core.getMainWindow() != null) {
+            Core.getMainWindow().displayWarningRB(key, params);
+        }
+    }
+
+    /** URL without user info, for messages and logs. */
+    static String maskCredentials(String url) {
+        return url.replaceFirst("^([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@]*@", "$1");
+    }
+
+    /**
+     * Ask the remote whether it has the branch.
+     *
+     * @return the answer, or null when the remote cannot be reached or asked
+     */
+    public static @Nullable Boolean remoteBranchExists(String url, String branch) {
+        installSshSessionFactory();
+        if (!(CredentialsProvider.getDefault() instanceof GITCredentialsProvider)) {
+            GITCredentialsProvider.install();
+        }
+        try {
+            String name = Constants.R_HEADS + branch;
+            return Git.lsRemoteRepository().setRemote(url).setHeads(true).setTimeout(TIMEOUT).call().stream()
+                    .anyMatch(ref -> ref.getName().equals(name));
+        } catch (Exception e) {
+            Log.logWarningRB("GIT_BRANCH_CHECK_FAILED", maskCredentials(url), e.getMessage());
+            return null;
+        }
     }
 
     private static void installSshSessionFactory() {
@@ -190,6 +281,7 @@ public class GITRemoteRepository2 implements IRemoteRepository2 {
                 }
             } else {
                 logger.atDebug().setMessage(GIT_START_MSG).addArgument("clone").log();
+                freshClone = true;
                 CloneCommand c = Git.cloneRepository();
                 c.setURI(repositoryURL);
                 c.setDirectory(localDirectory);
@@ -232,6 +324,21 @@ public class GITRemoteRepository2 implements IRemoteRepository2 {
             }
             configRepo();
             logger.atInfo().setMessageRB("GIT_FINISH").addArgument("clone").log();
+        }
+
+        // Branch from the repository definition; otherwise the remote's
+        // default branch, so removing the setting goes back to it.
+        String currentBranch = getDefaultBranchName(repository);
+        String requested = repo.getBranch();
+        branch = requested == null || requested.isBlank() ? remoteDefaultBranch(currentBranch) : requested.trim();
+        trackBranch = !branch.equals(currentBranch);
+        if (trackBranch) {
+            logger.atInfo().setMessage("GIT tracking branch {0} instead of {1}").addArgument(branch)
+                    .addArgument(currentBranch).log();
+            if (requested == null || requested.isBlank()) {
+                // the copy changes branch without anybody naming one: say so
+                inform("GIT_BRANCH_DEFAULT_SWITCH", maskCredentials(repositoryURL), currentBranch, branch);
+            }
         }
 
         String signingkey = repository.getConfig().getString("user", null, "signingkey");
@@ -318,8 +425,33 @@ public class GITRemoteRepository2 implements IRemoteRepository2 {
             String defaultBranch = trackBranch ? branch : getDefaultBranchName(repository);
             if (version == null) {
                 version = String.join("/", REMOTE, defaultBranch);
-                // TODO fetch
-                git.fetch().setRemote(REMOTE).setTimeout(TIMEOUT).call();
+                // prune, so a branch deleted on the remote is noticed
+                git.fetch().setRemote(REMOTE).setRemoveDeletedRefs(true).setTimeout(TIMEOUT).call();
+                if (repository.findRef(version) == null) {
+                    // A missing branch must not lock the project. Stay on the
+                    // branch this copy is on, if the remote still has it: no
+                    // switch, so no merge across branches. Otherwise go
+                    // offline, so nothing is merged or pushed.
+                    // A fresh clone is on the remote's default branch, which
+                    // nobody chose: offline too.
+                    String local = repository.getBranch();
+                    String url = maskCredentials(repositoryURL);
+                    if (freshClone || local.equals(defaultBranch)
+                            || repository.findRef(String.join("/", REMOTE, local)) == null) {
+                        warnOnce("GIT_BRANCH_OFFLINE", defaultBranch, url);
+                        throw new BranchMissingException(OStrings.getString("GIT_BRANCH_NOT_FOUND", defaultBranch));
+                    }
+                    warnOnce("GIT_BRANCH_FALLBACK", defaultBranch, url, local);
+                    branch = local;
+                    trackBranch = false;
+                    defaultBranch = local;
+                    version = String.join("/", REMOTE, defaultBranch);
+                } else {
+                    // found again: warn again should it go missing later
+                    String url = maskCredentials(repositoryURL);
+                    WARNED.removeIf(k -> k.contains(url));
+                }
+                freshClone = false;
             }
             logger.atTrace().log("GIT switchToVersion {} ", version);
             git.reset().setMode(ResetType.HARD).call();

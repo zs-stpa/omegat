@@ -35,15 +35,21 @@ import org.omegat.util.gui.StaticUIUtils;
 import org.openide.awt.Mnemonics;
 
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JDialog;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.SwingWorker;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Frame;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 
 /**
  * Dialog for repository mapping.
@@ -54,6 +60,9 @@ import java.util.List;
 public class RepositoriesMappingDialog extends JDialog {
     JButton cancelButton;
     JButton okButton;
+    JLabel statusLabel;
+    // set when the dialog is left while a branch check is still running
+    private boolean cancelled;
 
     @Nullable List<RepositoryDefinition> result;
 
@@ -90,20 +99,87 @@ public class RepositoriesMappingDialog extends JDialog {
         RepositoriesMappingController controller = new RepositoriesMappingController(panel, input);
         panel.getRootPane().setDefaultButton(okButton);
         StaticUIUtils.setEscapeClosable(this);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                cancelled = true;
+            }
+        });
 
         okButton.addActionListener(e -> {
-            String err = controller.onOk();
+            String err = controller.prepareOk();
             if (err != null) {
-                JOptionPane.showMessageDialog(panel, err, OStrings.getString("TF_ERROR"), JOptionPane.ERROR_MESSAGE);
+                showError(panel, err);
                 return;
             }
-            result = controller.getResult();
-            setVisible(false);
+            List<RepositoriesMappingController.BranchCheck> checks = controller.pendingBranchChecks();
+            if (checks.isEmpty()) {
+                finish(panel, controller);
+                return;
+            }
+            // asking the remote takes up to the network timeout: keep the
+            // dialog responsive, lock what the check depends on, say why
+            setChecking(controller, true);
+            new SwingWorker<@Nullable String, Void>() {
+                @Override
+                protected @Nullable String doInBackground() {
+                    return controller.checkBranches(checks);
+                }
+
+                @Override
+                protected void done() {
+                    setChecking(controller, false);
+                    if (cancelled) {
+                        return;
+                    }
+                    String branchErr;
+                    try {
+                        branchErr = get();
+                    } catch (InterruptedException | ExecutionException ex) {
+                        branchErr = ex.getMessage();
+                    }
+                    if (branchErr != null) {
+                        showError(panel, branchErr);
+                        controller.focusFailedBranch();
+                        return;
+                    }
+                    finish(panel, controller);
+                }
+            }.execute();
         });
         cancelButton.addActionListener(e -> {
+            cancelled = true;
             controller.onCancel();
             setVisible(false);
         });
+    }
+
+    private void setChecking(RepositoriesMappingController controller, boolean checking) {
+        String status = checking ? OStrings.getString("RMD_CHECKING_BRANCHES") : null;
+        if (checking) {
+            // the focused OK is about to be disabled
+            cancelButton.requestFocusInWindow();
+        }
+        okButton.setEnabled(!checking);
+        controller.setEditable(!checking);
+        statusLabel.setText(checking ? status : " ");
+        // read out with the focused button, a plain label change is not
+        okButton.getAccessibleContext().setAccessibleDescription(status);
+        cancelButton.getAccessibleContext().setAccessibleDescription(status);
+    }
+
+    private void finish(RepositoriesMappingPanel panel, RepositoriesMappingController controller) {
+        controller.finishOk();
+        result = controller.getResult();
+        if (controller.getUncheckedBranchWarning() != null) {
+            JOptionPane.showMessageDialog(panel, controller.getUncheckedBranchWarning(),
+                    OStrings.getString("TF_WARNING"), JOptionPane.WARNING_MESSAGE);
+        }
+        setVisible(false);
+    }
+
+    private static void showError(RepositoriesMappingPanel panel, String err) {
+        JOptionPane.showMessageDialog(panel, err, OStrings.getString("TF_ERROR"), JOptionPane.ERROR_MESSAGE);
     }
 
     private void initComponents() {
@@ -117,6 +193,9 @@ public class RepositoriesMappingDialog extends JDialog {
         cancelButton = new JButton();
         buttonPanel.setBorder(BorderFactory.createEmptyBorder(0, 10, 10, 10));
         buttonPanel.setLayout(new BoxLayout(buttonPanel, BoxLayout.LINE_AXIS));
+        statusLabel = new JLabel(" ");
+        buttonPanel.add(statusLabel);
+        buttonPanel.add(Box.createHorizontalGlue());
         Mnemonics.setLocalizedText(okButton, OStrings.getString("BUTTON_OK"));
         buttonPanel.add(okButton);
         Mnemonics.setLocalizedText(cancelButton, OStrings.getString("BUTTON_CANCEL"));

@@ -131,4 +131,15 @@ public interface IRemoteRepository2 {
             super(message);
         }
     }
+
+    /**
+     * The configured branch is missing on the remote and the copy cannot stay
+     * on its own branch: work offline. The repository has told the user why.
+     */
+    @SuppressWarnings("serial")
+    class BranchMissingException extends NetworkException {
+        public BranchMissingException(String message) {
+            super(message);
+        }
+    }
 }
