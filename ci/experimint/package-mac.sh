@@ -28,7 +28,8 @@ with open(path, 'rb') as f:
     d = plistlib.load(f)
 d['CFBundleName'] = name
 d['CFBundleDisplayName'] = name
-d['CFBundleIdentifier'] = d.get('CFBundleIdentifier', 'org.omegat.OmegaT') + '.experimint'
+# Keep the official bundle identifier: per-app settings such as the macOS
+# app language then carry over between official OmegaT and this build.
 d['CFBundleVersion'] = stamp
 opts = d.get('JVMOptions', [])
 for i, o in enumerate(opts):
