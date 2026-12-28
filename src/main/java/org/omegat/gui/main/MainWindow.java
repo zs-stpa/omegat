@@ -60,6 +60,7 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -288,9 +289,19 @@ public class MainWindow implements IMainWindow {
     }
 
     /**
+     * Client property of a component that zooms its own content with
+     * Ctrl/Cmd + mouse wheel: set to Boolean.TRUE, the application-wide zoom
+     * leaves the wheel over it (and over anything inside it) to the normal
+     * dispatch, so the component must handle the wheel with its own
+     * MouseWheelListener.
+     */
+    public static final String OWN_WHEEL_ZOOM = "OmegaT.ownWheelZoom";
+
+    /**
      * Ctrl/Cmd + mouse wheel anywhere in the application adjusts the editor
      * font size. Installed as an EventQueue interceptor because scroll panes
-     * handle wheel events regardless of listeners consuming them.
+     * handle wheel events regardless of listeners consuming them. A
+     * component marked with {@link #OWN_WHEEL_ZOOM} gets the wheel instead.
      */
     private void installGlobalFontZoom() {
         int shortcutMask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
@@ -301,7 +312,11 @@ public class MainWindow implements IMainWindow {
             protected void dispatchEvent(AWTEvent event) {
                 if (event instanceof MouseWheelEvent) {
                     MouseWheelEvent e = (MouseWheelEvent) event;
-                    if ((e.getModifiersEx() & shortcutMask) != 0) {
+                    boolean zoomKey = (e.getModifiersEx() & shortcutMask) != 0;
+                    if (zoomKey && zoomsItself(e)) {
+                        // a rest of a gesture elsewhere must not count later
+                        accumulated = 0;
+                    } else if (zoomKey) {
                         accumulated += e.getPreciseWheelRotation();
                         int steps = (int) accumulated;
                         if (steps != 0) {
@@ -314,6 +329,18 @@ public class MainWindow implements IMainWindow {
                 super.dispatchEvent(event);
             }
         });
+    }
+
+    /** Whether the component under the mouse, or a parent, zooms itself. */
+    static boolean zoomsItself(MouseWheelEvent e) {
+        Component source = e.getComponent();
+        Component c = source == null ? null : SwingUtilities.getDeepestComponentAt(source, e.getX(), e.getY());
+        for (; c != null; c = c.getParent()) {
+            if (c instanceof JComponent && Boolean.TRUE.equals(((JComponent) c).getClientProperty(OWN_WHEEL_ZOOM))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void changeConfiguredFontSizeBy(int delta) {
